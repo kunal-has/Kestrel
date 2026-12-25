@@ -16,7 +16,7 @@ export function DownloadFooter() {
       <div className="mx-auto max-w-[1380px]">
         <div className="flex flex-col items-center text-center">
           <p className="font-mono-tech text-[10px] uppercase tracking-[0.32em] text-white/40">
-            Lenovo Vantage Alternative · Zero Runtimes
+            The Best Lenovo Vantage Alternative You Can Find
           </p>
           <h2
             className="mt-5 font-display text-4xl font-medium uppercase text-white sm:text-6xl lg:text-7xl"

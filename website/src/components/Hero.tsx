@@ -7,8 +7,8 @@ import { SculpturalField } from './SculpturalField';
 const HERO_SLIDES = [
   {
     word: 'KESTREL',
-    sub: 'LENOVO VANTAGE ALTERNATIVE',
-    meta: '10–15 MB IDLE RAM · ALL LENOVO LAPTOPS',
+    sub: 'THE BEST LENOVO VANTAGE ALTERNATIVE YOU CAN FIND',
+    meta: '10–15 MB IDLE RAM · ZERO TELEMETRY · ALL LENOVO LAPTOPS',
     cta: 'DOWNLOAD v0.1.1',
     href: SETUP_DOWNLOAD_URL,
   },

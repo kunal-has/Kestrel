@@ -3,6 +3,7 @@ import { MotionConfig } from 'framer-motion';
 import Lenis from 'lenis';
 import { ScrollProgress } from './components/ScrollProgress';
 import { Hero } from './components/Hero';
+import { EditorialStatement } from './components/EditorialStatement';
 import { OrbitalShowcase } from './components/OrbitalShowcase';
 import { ResourceSection } from './components/ResourceSection';
 import { EditorialGallery } from './components/EditorialGallery';
@@ -42,6 +43,7 @@ export function App() {
         <ScrollProgress />
         <main>
           <Hero />
+          <EditorialStatement />
           <OrbitalShowcase />
           <ResourceSection />
           <EditorialGallery />
