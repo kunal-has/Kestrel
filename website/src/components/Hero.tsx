@@ -59,7 +59,7 @@ export function Hero() {
       className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#050507]"
     >
       <motion.div style={{ scale: fieldScale }} className="absolute inset-0 will-change-transform">
-        <SculpturalField />
+        <SculpturalField variant="field" />
       </motion.div>
       <div className="hero-vignette pointer-events-none absolute inset-0" aria-hidden="true" />
 
@@ -163,7 +163,7 @@ export function Hero() {
           ))}
         </div>
         <span className="font-mono-tech text-[10px] uppercase tracking-[0.24em] text-white/35">
-          Click sphere · Scroll
+          Click · Scroll
         </span>
       </div>
     </section>
