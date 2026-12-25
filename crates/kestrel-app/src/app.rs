@@ -46,6 +46,7 @@ pub struct KestrelApp {
     backend: BackendClient,
     tray: Option<TrayHandle>,
     tray_built_for_ready: bool,
+    emblem_tex: Option<egui::TextureHandle>,
     last_trim_at: Instant,
     pending_trim_at: Option<Instant>,
     active_tab: NavTab,
@@ -68,10 +69,17 @@ impl KestrelApp {
         )
         .ok();
 
+        let emblem_tex = Some(cc.egui_ctx.load_texture(
+            "kestrel_emblem",
+            crate::icon::load_emblem_color_image(),
+            egui::TextureOptions::LINEAR,
+        ));
+
         Self {
             backend,
             tray,
             tray_built_for_ready: false,
+            emblem_tex,
             last_trim_at: Instant::now(),
             pending_trim_at: Some(Instant::now() + Duration::from_secs(4)),
             active_tab: NavTab::Overview,
@@ -233,23 +241,39 @@ impl KestrelApp {
         let top_hov = ctx.animate_bool_with_time(top_resp.id, top_resp.hovered(), 0.22);
         {
             let p = ui.painter();
-            p.circle_filled(
-                top_rect.center(),
-                22.5,
-                widgets::lerp_color(BG_RAIL, BG_CARD_ALT, top_hov),
-            );
-            p.circle_stroke(
-                top_rect.center(),
-                22.5,
-                Stroke::new(1.0, widgets::lerp_color(BORDER_HAIRLINE, BORDER_STRONG, top_hov)),
-            );
-            widgets::paint_star_emblem_rot(
-                p,
-                top_rect.center(),
-                10.2 + top_hov * 1.1,
-                top_hov * std::f32::consts::FRAC_PI_4,
-                widgets::lerp_color(SURFACE_LIGHT, SURFACE_LIGHT_HOVER, top_hov),
-            );
+            let radius = 22.5 + top_hov * 1.2;
+            if let Some(tex) = &self.emblem_tex {
+                let img_rect = Rect::from_center_size(top_rect.center(), Vec2::splat(radius * 2.0));
+                p.image(
+                    tex.id(),
+                    img_rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+                if top_hov > 0.01 {
+                    p.circle_stroke(
+                        top_rect.center(),
+                        radius,
+                        Stroke::new(
+                            1.0,
+                            Color32::from_rgba_unmultiplied(255, 255, 255, (top_hov * 90.0) as u8),
+                        ),
+                    );
+                }
+            } else {
+                p.circle_filled(
+                    top_rect.center(),
+                    radius,
+                    widgets::lerp_color(BG_RAIL, BG_CARD_ALT, top_hov),
+                );
+                widgets::paint_star_emblem_rot(
+                    p,
+                    top_rect.center(),
+                    10.2 + top_hov * 1.1,
+                    top_hov * std::f32::consts::FRAC_PI_4,
+                    widgets::lerp_color(SURFACE_LIGHT, SURFACE_LIGHT_HOVER, top_hov),
+                );
+            }
         }
 
         // 2. Tall floating pill dock

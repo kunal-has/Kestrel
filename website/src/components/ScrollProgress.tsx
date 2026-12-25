@@ -33,11 +33,13 @@ export function ScrollProgress() {
           className="group flex items-center gap-2.5 text-white transition-opacity hover:opacity-85"
           aria-label="Kestrel home"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/30 bg-white/[0.08] transition-transform duration-500 group-hover:rotate-90">
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
-            </svg>
-          </span>
+          <img
+            src="./kestrel-icon.png"
+            alt=""
+            width={30}
+            height={30}
+            className="h-[30px] w-[30px] rounded-full transition-transform duration-500 group-hover:scale-105 group-hover:rotate-12"
+          />
           <span className="font-display text-sm uppercase tracking-[0.18em] text-white">
             Kestrel
           </span>
@@ -68,7 +70,7 @@ export function ScrollProgress() {
             href={SETUP_DOWNLOAD_URL}
             className="optic-bloom rounded-full bg-white px-4 py-1.5 font-mono-tech text-[10px] font-medium uppercase tracking-[0.16em] text-[#070709] transition-transform duration-200 hover:scale-105 active:scale-95"
           >
-            v0.1.1
+            v0.1.2
           </a>
         </div>
       </div>
