@@ -26,12 +26,11 @@ export function DownloadFooter() {
       id="download"
       className="relative overflow-hidden border-t border-white/[0.06] bg-[#050507]"
     >
-      {/* Interactive ASCII glyph sphere behind KESTREL download stage */}
-      <div className="relative flex min-h-[540px] flex-col items-center justify-center px-6 py-24 lg:px-10">
+      {/* Full-band interactive ASCII glyph field between the top and bottom borders */}
+      <div className="relative flex min-h-[540px] flex-col items-center justify-center overflow-hidden px-6 py-24 lg:px-10">
         <div className="absolute inset-0">
-          <SculpturalField compact />
+          <SculpturalField variant="field" />
         </div>
-        <div className="hero-vignette pointer-events-none absolute inset-0" aria-hidden="true" />
 
         <div className="relative z-10 flex flex-col items-center text-center">
           <p className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/45">

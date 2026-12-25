@@ -10,14 +10,19 @@ interface Shockwave {
 interface SculpturalFieldProps {
   className?: string;
   compact?: boolean;
+  /** 'globe' renders the sphere + orbiting ring; 'field' fills the entire band edge-to-edge with interactive glyphs only. */
+  variant?: 'globe' | 'field';
 }
 
 /**
- * Interactive ASCII glyph sphere (. : + = # / \) with drifting stars, orbiting
- * arc dot, cursor parting, and click shockwaves.
- * Auto-pauses via IntersectionObserver when scrolled off-screen for zero jitter.
+ * Interactive ASCII glyph effect (. : + = # / \) with drifting stars,
+ * cursor parting, and click shockwaves. Auto-pauses off-screen.
  */
-export function SculpturalField({ className = '', compact = false }: SculpturalFieldProps) {
+export function SculpturalField({
+  className = '',
+  compact = false,
+  variant = 'globe',
+}: SculpturalFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -127,73 +132,78 @@ export function SculpturalField({ className = '', compact = false }: SculpturalF
 
       const cx = width * 0.5 + pointer.nx * 14;
       const cy = height * 0.5 + pointer.ny * 10;
+      const isField = variant === 'field';
+
       const breathe = 1 + Math.sin(time * 1.15) * 0.025;
       const maxR = compact ? 225 : 275;
       const radius = Math.min(width * 0.25, height * (compact ? 0.43 : 0.36), maxR) * breathe;
 
-      // Soft radial glow behind ASCII sphere
-      const halo = ctx.createRadialGradient(
-        cx - radius * 0.14,
-        cy - radius * 0.2,
-        radius * 0.05,
-        cx,
-        cy,
-        radius * 1.5
-      );
-      halo.addColorStop(0, 'rgba(225, 230, 242, 0.085)');
-      halo.addColorStop(0.55, 'rgba(70, 76, 92, 0.035)');
-      halo.addColorStop(1, 'rgba(5, 5, 7, 0)');
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.5, 0, Math.PI * 2);
-      ctx.fill();
+      if (!isField) {
+        // Soft radial glow behind ASCII sphere
+        const halo = ctx.createRadialGradient(
+          cx - radius * 0.14,
+          cy - radius * 0.2,
+          radius * 0.05,
+          cx,
+          cy,
+          radius * 1.5
+        );
+        halo.addColorStop(0, 'rgba(225, 230, 242, 0.085)');
+        halo.addColorStop(0.55, 'rgba(70, 76, 92, 0.035)');
+        halo.addColorStop(1, 'rgba(5, 5, 7, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 1.5, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Orbiting shimmer arc + dot
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.12, 0, Math.PI * 2);
-      ctx.stroke();
+        // Orbiting shimmer arc + dot
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 1.12, 0, Math.PI * 2);
+        ctx.stroke();
 
-      const orbitAngle = time * 0.42;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.12, orbitAngle, orbitAngle + Math.PI * 0.38);
-      ctx.stroke();
+        const orbitAngle = time * 0.42;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 1.12, orbitAngle, orbitAngle + Math.PI * 0.38);
+        ctx.stroke();
 
-      const dotX = cx + Math.cos(orbitAngle + Math.PI * 0.38) * radius * 1.12;
-      const dotY = cy + Math.sin(orbitAngle + Math.PI * 0.38) * radius * 1.12;
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.beginPath();
-      ctx.arc(dotX, dotY, 2.1, 0, Math.PI * 2);
-      ctx.fill();
+        const dotX = cx + Math.cos(orbitAngle + Math.PI * 0.38) * radius * 1.12;
+        const dotY = cy + Math.sin(orbitAngle + Math.PI * 0.38) * radius * 1.12;
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // Interactive ASCII glyph sphere (. : + = # / \ -)
+      // Interactive ASCII glyph field (. : + = # / \ -)
       ctx.font = '11px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      const stepX = compact ? 25 : 23;
-      const stepY = compact ? 21 : 19;
-      const startX = Math.max(0, Math.floor((cx - radius * 1.15) / stepX) * stepX);
-      const endX = Math.min(width, cx + radius * 1.15);
-      const startY = Math.max(0, Math.floor((cy - radius * 1.15) / stepY) * stepY);
-      const endY = Math.min(height, cy + radius * 1.15);
+      const stepX = isField ? 30 : compact ? 25 : 23;
+      const stepY = isField ? 26 : compact ? 21 : 19;
+      const startX = isField ? stepX * 0.5 : Math.max(0, Math.floor((cx - radius * 1.15) / stepX) * stepX);
+      const endX = isField ? width : Math.min(width, cx + radius * 1.15);
+      const startY = isField ? stepY * 0.5 : Math.max(0, Math.floor((cy - radius * 1.15) / stepY) * stepY);
+      const endY = isField ? height : Math.min(height, cy + radius * 1.15);
 
       for (let y = startY; y <= endY; y += stepY) {
         for (let x = startX; x <= endX; x += stepX) {
           const dx = x - cx;
           const dy = y - cy;
           const d = Math.hypot(dx, dy);
-          if (d > radius * 1.04) continue;
+          if (!isField && d > radius * 1.04) continue;
 
-          const sphere = Math.max(0, 1 - d / radius);
-          const wave = Math.sin(dx * 0.026 + time * 1.45) * Math.cos(dy * 0.024 - time * 1.0);
-          const rim = Math.max(0, (dx * 0.48 - dy * 0.58) / radius);
+          const wave = Math.sin(dx * 0.02 + time * 1.35) * Math.cos(dy * 0.022 - time * 0.95);
+          const base = isField
+            ? 0.22 + (wave * 0.5 + 0.5) * 0.22
+            : Math.max(0, 1 - d / radius) * (0.28 + Math.max(0, (dx * 0.48 - dy * 0.58) / radius) * 0.6 + wave * 0.2);
 
           const md = Math.hypot(x - pointer.x, y - pointer.y);
-          const hover = md < 135 ? (1 - md / 135) * 0.9 : 0;
+          const hover = md < 155 ? (1 - md / 155) * 0.92 : 0;
 
           let shockBoost = 0;
           let shockPushX = 0;
@@ -201,29 +211,28 @@ export function SculpturalField({ className = '', compact = false }: SculpturalF
           for (const w of waves) {
             const wd = Math.hypot(x - w.x, y - w.y);
             const band = Math.abs(wd - w.r);
-            if (band < 46 && wd > 0.01) {
-              const str = (1 - band / 46) * w.alpha;
+            if (band < 48 && wd > 0.01) {
+              const str = (1 - band / 48) * w.alpha;
               if (str > shockBoost) shockBoost = str;
               shockPushX += ((x - w.x) / wd) * str * 12;
               shockPushY += ((y - w.y) / wd) * str * 12;
             }
           }
 
-          const intensity = Math.min(
-            1,
-            sphere * (0.28 + rim * 0.6 + wave * 0.2) + hover + shockBoost
-          );
+          const intensity = Math.min(1, base + hover + shockBoost);
           if (intensity < 0.14) continue;
 
           const idx = Math.min(glyphs.length - 1, Math.floor(intensity * glyphs.length));
-          const push = md < 120 && md > 0.01 ? ((120 - md) / 120) * 10 : 0;
+          const push = md < 130 && md > 0.01 ? ((130 - md) / 130) * 10 : 0;
           const px = (md > 0.01 ? x + ((x - pointer.x) / md) * push : x) + shockPushX;
           const py = (md > 0.01 ? y + ((y - pointer.y) / md) * push : y) + shockPushY;
 
           ctx.fillStyle =
             hover > 0.2 || shockBoost > 0.2
-              ? `rgba(255,255,255,${Math.min(1, 0.38 + Math.max(hover, shockBoost))})`
-              : `rgba(226,229,236,${Math.min(0.54, intensity * 0.56)})`;
+              ? `rgba(255,255,255,${Math.min(0.96, 0.34 + Math.max(hover, shockBoost))})`
+              : isField
+                ? `rgba(226,229,236,${Math.min(0.28, intensity * 0.42)})`
+                : `rgba(226,229,236,${Math.min(0.54, intensity * 0.56)})`;
 
           ctx.fillText(glyphs[idx], px, py);
         }
@@ -272,7 +281,7 @@ export function SculpturalField({ className = '', compact = false }: SculpturalF
       window.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('mouseleave', onLeave);
     };
-  }, [compact]);
+  }, [compact, variant]);
 
   return (
     <canvas
