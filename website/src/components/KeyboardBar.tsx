@@ -1,14 +1,16 @@
 import { useEffect } from 'react';
 
 const SHORTCUTS = [
-  { key: 'H', label: 'Home', target: 'top' },
-  { key: 'T', label: 'Tour', target: 'showcase' },
-  { key: 'F', label: 'Footprint', target: 'footprint' },
-  { key: 'L', label: 'Lighting', target: 'lighting' },
-  { key: 'C', label: 'Laptops', target: 'compatibility' },
-  { key: 'S', label: 'Setup', target: 'setup' },
+  { key: 'H', label: 'HOME', target: 'top' },
+  { key: 'T', label: 'TOUR', target: 'showcase' },
+  { key: 'G', label: 'SCREENS', target: 'gallery' },
+  { key: 'F', label: 'RAM', target: 'footprint' },
+  { key: 'L', label: 'RGB', target: 'lighting' },
+  { key: 'C', label: 'LAPTOPS', target: 'compatibility' },
+  { key: 'S', label: 'SETUP', target: 'setup' },
 ];
 
+/** Bottom-docked terminal keyboard strip inspired directly by Photo 3. */
 export function KeyboardBar() {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -17,45 +19,39 @@ export function KeyboardBar() {
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
         return;
       }
-
       const hit = SHORTCUTS.find((s) => s.key.toLowerCase() === e.key.toLowerCase());
       if (hit) {
         e.preventDefault();
-        const node = document.getElementById(hit.target);
-        node?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById(hit.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
-
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  function jumpTo(id: string) {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
   return (
     <div
-      className="pointer-events-none fixed bottom-4 left-0 right-0 z-30 hidden justify-center px-4 lg:flex"
+      className="fixed bottom-0 left-0 right-0 z-30 hidden border-t border-[#1E232E] bg-[#060709]/92 backdrop-blur-xl lg:block"
       aria-label="Keyboard navigation shortcuts"
     >
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#232834] bg-[#0D0F13]/82 px-2 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl">
-        <span className="px-2 font-mono-tech text-[10px] uppercase tracking-[0.14em] text-[#646C7E]">
-          [KEYS]
-        </span>
-        {SHORTCUTS.map((s) => (
-          <button
-            key={s.key}
-            type="button"
-            onClick={() => jumpTo(s.target)}
-            className="group inline-flex items-center gap-1.5 rounded-full px-2 py-1 font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[#9CA4B5] transition-colors hover:bg-[#1F242F] hover:text-[#F2F4F8]"
-          >
-            <kbd className="rounded border border-[#2E3444] bg-[#191D26] px-1.5 py-0.5 text-[9px] text-[#E2E5EC] transition-colors group-hover:border-[#E2E5EC]/60">
-              {s.key}
-            </kbd>
-            <span>{s.label}</span>
-          </button>
-        ))}
+      <div className="mx-auto flex h-10 max-w-[1380px] items-center justify-between border-x border-[#1E232E] px-6 font-mono-tech text-[10px] tracking-[0.14em]">
+        <span className="text-[#5D6577]">^ NAVIGATE WITH KEYBOARD</span>
+        <div className="flex items-center gap-1">
+          {SHORTCUTS.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() =>
+                document.getElementById(s.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="group inline-flex items-center gap-1.5 px-2.5 py-1 text-[#9CA4B5] transition-colors hover:bg-[#181C25] hover:text-[#F2F4F8]"
+            >
+              <span className="text-[#E2E5EC]">^{s.key}</span>
+              <span>{s.label}</span>
+            </button>
+          ))}
+        </div>
+        <span className="text-[#34D374]">10–15 MB · v0.1.1</span>
       </div>
     </div>
   );

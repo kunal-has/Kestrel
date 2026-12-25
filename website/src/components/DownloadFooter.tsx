@@ -11,8 +11,8 @@ import { SpotlightCard } from './SpotlightCard';
 
 export function DownloadFooter() {
   return (
-    <footer className="relative border-t border-[#232834] px-4 pb-24 pt-24 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
+    <footer className="relative border-t border-[#1E232E] bg-[#060709]">
+      <div className="mx-auto max-w-[1380px] border-x border-[#1E232E] px-4 pb-24 pt-20 sm:px-8 sm:pt-24">
         <SpotlightCard className="p-8 sm:p-12">
           <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
             <div>

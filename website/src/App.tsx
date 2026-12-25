@@ -5,6 +5,7 @@ import { CustomCursor } from './components/CustomCursor';
 import { ScrollProgress } from './components/ScrollProgress';
 import { Hero } from './components/Hero';
 import { SeriesMarquee } from './components/SeriesMarquee';
+import { EditorialManifesto } from './components/EditorialManifesto';
 import { AppShowcase } from './components/AppShowcase';
 import { EditorialGallery } from './components/EditorialGallery';
 import { ResourceSection } from './components/ResourceSection';
@@ -42,12 +43,13 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-screen bg-[#0D0F13] text-[#F2F4F8]">
+      <div className="relative min-h-screen bg-[#060709] text-[#F2F4F8]">
         <CustomCursor />
         <ScrollProgress />
         <main>
           <Hero />
           <SeriesMarquee />
+          <EditorialManifesto />
           <AppShowcase />
           <EditorialGallery />
           <ResourceSection />

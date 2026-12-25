@@ -6,15 +6,15 @@ export function ResourceSection() {
   const maxMb = 560;
 
   return (
-    <section id="footprint" className="relative px-4 py-24 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-12 grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+    <section id="footprint" className="relative border-b border-[#1E232E]">
+      <div className="mx-auto max-w-[1380px] border-x border-[#1E232E] px-4 py-20 sm:px-8 sm:py-28">
+        <div className="mb-12 grid gap-6 border-b border-[#1E232E] pb-8 lg:grid-cols-[1.2fr_1fr] lg:items-end">
           <div>
-            <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#34D374]">
+            <p className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[#34D374]">
               {'[/>]'} 03 / Measured Resource Footprint
             </p>
-            <h2 className="mt-3 font-display text-3xl font-bold text-[#F2F4F8] sm:text-5xl">
-              Up to 40× lighter than bloated suites.
+            <h2 className="mt-3 font-display text-4xl font-bold text-[#F2F4F8] sm:text-6xl">
+              Up to <span className="font-pixel font-normal text-[#34D374]">40×</span> lighter than bloated suites.
             </h2>
           </div>
           <p className="text-sm leading-relaxed text-[#9CA4B5] sm:text-base">

@@ -1,29 +1,25 @@
 @import "tailwindcss";
 
 :root {
-  --bg-shell: #0d0f13;
-  --bg-inset: #12151c;
-  --bg-rail: #171a22;
-  --bg-card: #191d26;
-  --bg-card-alt: #1f242f;
-  --bg-elevated: #262c38;
-  --bg-hover: #2f3645;
+  --bg-void: #060709;
+  --bg-shell: #0a0c10;
+  --bg-inset: #101218;
+  --bg-card: #12151c;
+  --bg-card-alt: #181c25;
+  --bg-elevated: #212633;
 
   --surface-light: #e2e5ec;
-  --surface-light-hover: #eef0f6;
-  --text-on-light: #101218;
+  --surface-light-hover: #f2f4f8;
+  --text-on-light: #060709;
 
-  --border-shell: #282d3a;
-  --border-hairline: #232834;
-  --border-pill: #2e3444;
-  --border-strong: #475066;
+  --rule: #1e232e;
+  --rule-strong: #32394a;
 
   --text-primary: #f2f4f8;
   --text-secondary: #9ca4b5;
-  --text-muted: #646c7e;
+  --text-muted: #5d6577;
 
   --accent-quiet: #5294ff;
-  --accent-balanced: #dcdfe6;
   --accent-perf: #f25757;
   --accent-custom: #f5a828;
   --accent-ok: #34d374;
@@ -32,7 +28,7 @@
 
 @layer base {
   html {
-    background-color: var(--bg-shell);
+    background-color: var(--bg-void);
     color: var(--text-primary);
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     scroll-behavior: auto;
@@ -43,11 +39,13 @@
     margin: 0;
     min-height: 100vh;
     overflow-x: clip;
-    background-color: var(--bg-shell);
+    background-color: var(--bg-void);
+    /* Crisp Nat-Geo inspired diagonal halftone micro-texture */
     background-image:
-      radial-gradient(64rem 34rem at 50% -10%, rgba(226, 229, 236, 0.045), transparent 65%),
-      radial-gradient(rgba(226, 229, 236, 0.032) 1px, transparent 1px);
-    background-size: 100% 100%, 28px 28px;
+      radial-gradient(rgba(226, 229, 236, 0.045) 0.9px, transparent 0.9px),
+      radial-gradient(rgba(226, 229, 236, 0.028) 0.9px, transparent 0.9px);
+    background-size: 20px 20px;
+    background-position: 0 0, 10px 10px;
   }
 
   h1,
@@ -55,7 +53,12 @@
   h3,
   .font-display {
     font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.03em;
+  }
+
+  .font-pixel {
+    font-family: 'Silkscreen', 'JetBrains Mono', monospace;
+    letter-spacing: 0.02em;
   }
 
   .font-mono-tech {
@@ -64,17 +67,23 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--surface-light);
+    outline: 1.5px solid var(--surface-light);
     outline-offset: 2px;
   }
 }
 
-/* Mouse-tracking obsidian rim glow on Bento cards (CSS vars updated directly — zero React re-renders) */
+/* Precision hairline editorial grid panel */
+.editorial-frame {
+  position: relative;
+  border: 1px solid var(--rule);
+  background: rgba(10, 12, 16, 0.86);
+}
+
+/* Subtle mouse-tracking rim glow on interactive cards (zero ring/dot cursor) */
 .spotlight-card {
   position: relative;
-  background: var(--bg-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: 1.25rem;
+  background: rgba(14, 17, 23, 0.92);
+  border: 1px solid var(--rule);
   overflow: hidden;
   transition: border-color 0.25s ease, background-color 0.25s ease;
 }
@@ -83,10 +92,9 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
   background: radial-gradient(
     420px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(226, 229, 236, 0.075),
+    rgba(226, 229, 236, 0.065),
     transparent 45%
   );
   opacity: 0;
@@ -99,12 +107,11 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
   padding: 1px;
   background: radial-gradient(
     280px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(226, 229, 236, 0.38),
-    transparent 55%
+    rgba(226, 229, 236, 0.36),
+    transparent 58%
   );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -127,43 +134,26 @@
   z-index: 3;
 }
 
-/* Subtle metallic sheen border for the primary app window frame */
-.app-frame {
-  border: 1px solid var(--border-strong);
-  background: var(--bg-shell);
-  box-shadow:
-    0 32px 90px -24px rgba(0, 0, 0, 0.78),
-    0 0 0 1px rgba(226, 229, 236, 0.04);
+/* Halftone divider band inspired by editorial dark magazines */
+.halftone-band {
+  background-image: radial-gradient(rgba(226, 229, 236, 0.14) 1px, transparent 1px);
+  background-size: 8px 8px;
 }
 
-/* Hairline matte scrollbar */
+/* Subtle matte scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--bg-shell);
+  background: var(--bg-void);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-pill);
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
-}
-
-/* Subtle CSS grain overlay (GPU-free static pattern) */
-.matte-grain {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.025) 0.5px, transparent 0.5px);
-  background-size: 4px 4px;
+  background: var(--rule-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-  .spotlight-card::before,
-  .spotlight-card::after {
-    transition: none;
   }
   *,
   *::before,
@@ -174,7 +164,6 @@
   }
 }
 
-/* Lenis smooth scroll base */
 html.lenis,
 html.lenis body {
   height: auto;

@@ -44,8 +44,8 @@ export function FanCurveDemo() {
   const areaD = `${lineD} L ${pts[pts.length - 1].x} ${height - padY} L ${pts[0].x} ${height - padY} Z`;
 
   return (
-    <section className="relative px-4 py-20 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
+    <section className="relative border-b border-[#1E232E]">
+      <div className="mx-auto max-w-[1380px] border-x border-[#1E232E] px-4 py-20 sm:px-8 sm:py-24">
         <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:items-center">
           <div>
             <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#F5A828]">

@@ -5,8 +5,8 @@ import { SpotlightCard } from './SpotlightCard';
 
 export function SetupGuide() {
   return (
-    <section id="setup" className="relative px-4 py-24 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
+    <section id="setup" className="relative border-b border-[#1E232E]">
+      <div className="mx-auto max-w-[1380px] border-x border-[#1E232E] px-4 py-20 sm:px-8 sm:py-28">
         <div className="mb-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#F5A828]/30 bg-[#F5A828]/10 px-3 py-1 font-mono-tech text-[11px] uppercase tracking-[0.14em] text-[#F5A828]">
             <AlertTriangle className="h-3.5 w-3.5" />

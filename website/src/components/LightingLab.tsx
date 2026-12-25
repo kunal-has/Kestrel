@@ -64,9 +64,9 @@ export function LightingLab() {
   }
 
   return (
-    <section id="lighting" className="relative px-4 py-24 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+    <section id="lighting" className="relative border-b border-[#1E232E]">
+      <div className="mx-auto max-w-[1380px] border-x border-[#1E232E] px-4 py-20 sm:px-8 sm:py-28">
+        <div className="mb-10 flex flex-wrap items-end justify-between gap-4 border-b border-[#1E232E] pb-8">
           <div className="max-w-2xl">
             <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#38D9F0]">
               {'[/>]'} 04 / Interactive Lighting Lab

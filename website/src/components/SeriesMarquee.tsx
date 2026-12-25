@@ -39,15 +39,15 @@ export function SeriesMarquee() {
   return (
     <section
       aria-label="Supported Lenovo series and highlights"
-      className="relative overflow-hidden border-y border-[#232834] bg-[#12151C]/70 py-5"
+      className="relative overflow-hidden border-b border-[#1E232E] bg-[#0A0C10] py-4"
     >
       <motion.div style={{ x }} className="flex w-max items-center gap-8 whitespace-nowrap will-change-transform">
         {row.map((item, idx) => (
           <div key={`${item}-${idx}`} className="flex items-center gap-8">
-            <span className="font-display text-sm font-semibold tracking-[0.22em] text-[#9CA4B5] sm:text-base">
+            <span className="font-pixel text-xs tracking-[0.16em] text-[#9CA4B5] sm:text-sm">
               {item}
             </span>
-            <span className="h-1.5 w-1.5 rounded-full bg-[#475066]" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 bg-[#32394A]" aria-hidden="true" />
           </div>
         ))}
       </motion.div>

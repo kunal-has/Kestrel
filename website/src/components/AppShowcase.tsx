@@ -22,16 +22,17 @@ export function AppShowcase() {
   const current = APP_TABS[activeIndex];
 
   return (
-    <section id="showcase" className="relative px-4 py-24 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-12 max-w-2xl">
-          <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#646C7E]">
+    <section id="showcase" className="relative border-b border-[#1E232E]">
+      <div className="mx-auto max-w-[1380px] border-x border-[#1E232E] px-4 py-20 sm:px-8 sm:py-28">
+        <div className="mb-12 border-b border-[#1E232E] pb-8 max-w-3xl">
+          <p className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[#5D6577]">
             {'[/>]'} 01 / Full App Tour
           </p>
-          <h2 className="mt-3 font-display text-3xl font-bold text-[#F2F4F8] sm:text-5xl">
-            Six focused tabs. Zero clutter.
+          <h2 className="mt-3 font-display text-4xl font-bold text-[#F2F4F8] sm:text-6xl">
+            Six focused tabs.{' '}
+            <span className="font-pixel font-normal text-[#9CA4B5]">Zero clutter.</span>
           </h2>
-          <p className="mt-4 text-base text-[#9CA4B5]">
+          <p className="mt-4 max-w-xl text-sm text-[#9CA4B5] sm:text-base">
             Scroll through the pinned showcase below — or jump directly to any tab — to see how Kestrel handles every Lenovo subsystem cleanly.
           </p>
         </div>
