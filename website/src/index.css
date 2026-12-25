@@ -1,15 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --void: #050507;
-  --surface: rgba(11, 12, 16, 0.56);
-  --surface-elevated: rgba(18, 20, 26, 0.62);
+  --void: #070709;
   --ink: #f5f6f8;
-  --ink-muted: #9298a6;
-  --ink-dim: #525866;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.26);
-  --bloom: rgba(255, 255, 255, 0.16);
+  --ink-muted: #9aa0ad;
+  --ink-dim: #5d6370;
 }
 
 @layer base {
@@ -41,16 +36,15 @@
   h2,
   .font-display {
     font-family: 'Doto', 'JetBrains Mono', monospace;
-    font-variation-settings: 'wght' 650, 'ROND' 80;
+    font-variation-settings: 'wght' 650, 'ROND' 85;
     font-optical-sizing: auto;
     letter-spacing: 0.02em;
-    text-shadow: 0 0 24px rgba(255, 255, 255, 0.14);
   }
 
   h3 {
     font-family: 'Doto', 'JetBrains Mono', monospace;
-    font-variation-settings: 'wght' 600, 'ROND' 72;
-    letter-spacing: 0.03em;
+    font-variation-settings: 'wght' 600, 'ROND' 78;
+    letter-spacing: 0.025em;
   }
 
   .font-mono-tech {
@@ -64,118 +58,173 @@
   }
 }
 
-/* Faint monochrome HUD grid + frosted vertical glass light shafts (zero JS/CPU cost) */
-.hud-atmosphere {
-  background-image:
-    linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.028) 18%, rgba(255, 255, 255, 0.01) 36%, transparent 50%, rgba(255, 255, 255, 0.03) 68%, transparent 100%),
-    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 100% 100%, 72px 72px, 72px 72px;
+/* Inline fine sandblasted glass grain (composited data URI, zero JS cost) */
+:root {
+  --glass-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
 }
 
-/* Smoked dark frosted glass HUD panel */
-.hud-glass {
-  background: linear-gradient(
-    180deg,
-    rgba(22, 24, 30, 0.5) 0%,
-    rgba(9, 10, 14, 0.66) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.03),
-    0 24px 64px rgba(0, 0, 0, 0.58);
-}
-
-/* Subtle lighter frosted surface for pills & inner tiles */
-.hud-glass-soft {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px) saturate(120%);
-  -webkit-backdrop-filter: blur(12px) saturate(120%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
-}
-
-/* Crisp corner bracket hairlines (┌ ┐ └ ┘) without extra DOM nodes */
-.hud-ticks {
+/* Thick, sculpted frosted glass slab (top-left studio rim bevel + inner thickness + micro-grain) */
+.glass-slab {
   position: relative;
-}
-
-.hud-ticks::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  pointer-events: none;
-  z-index: 20;
+  border-radius: 32px;
   background:
-    linear-gradient(#ffffff, #ffffff) top left / 12px 1.5px no-repeat,
-    linear-gradient(#ffffff, #ffffff) top left / 1.5px 12px no-repeat,
-    linear-gradient(#ffffff, #ffffff) top right / 12px 1.5px no-repeat,
-    linear-gradient(#ffffff, #ffffff) top right / 1.5px 12px no-repeat,
-    linear-gradient(#ffffff, #ffffff) bottom left / 12px 1.5px no-repeat,
-    linear-gradient(#ffffff, #ffffff) bottom left / 1.5px 12px no-repeat,
-    linear-gradient(#ffffff, #ffffff) bottom right / 12px 1.5px no-repeat,
-    linear-gradient(#ffffff, #ffffff) bottom right / 1.5px 12px no-repeat;
-  opacity: 0.72;
+    linear-gradient(
+      148deg,
+      rgba(255, 255, 255, 0.145) 0%,
+      rgba(215, 220, 232, 0.065) 32%,
+      rgba(22, 24, 30, 0.34) 68%,
+      rgba(255, 255, 255, 0.055) 100%
+    );
+  backdrop-filter: blur(36px) saturate(145%);
+  -webkit-backdrop-filter: blur(36px) saturate(145%);
+  box-shadow:
+    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.34),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.48),
+    0 34px 80px -18px rgba(0, 0, 0, 0.8);
+  isolation: isolate;
 }
 
-/* Crisp bottom-right triangular corner notch accent */
-.hud-notch {
-  position: relative;
-}
-
-.hud-notch::after {
+/* Masked beveled specular border around thick glass */
+.glass-slab::before {
   content: '';
   position: absolute;
-  right: 5px;
-  bottom: 5px;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0 0 7px 7px;
-  border-color: transparent transparent rgba(255, 255, 255, 0.8) transparent;
+  inset: 0;
+  padding: 1.25px;
+  border-radius: inherit;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.22) 26%,
+    rgba(255, 255, 255, 0.05) 55%,
+    rgba(255, 255, 255, 0.24) 82%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
   pointer-events: none;
-  z-index: 21;
+  z-index: 2;
 }
 
-/* Segmented dot/block progress meter bar */
-.seg-bar {
-  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px);
-  mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px);
+/* Subtle sandblasted frosted texture inside the glass */
+.glass-slab::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--glass-grain);
+  background-size: 160px 160px;
+  opacity: 0.04;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  z-index: 1;
 }
 
-/* Soft luminous bloom on active monochrome controls */
+.glass-slab > * {
+  position: relative;
+  z-index: 3;
+}
+
+/* Medium rounded frosted glass tile */
+.glass-tile {
+  position: relative;
+  border-radius: 24px;
+  background:
+    linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      rgba(205, 210, 222, 0.05) 40%,
+      rgba(18, 20, 26, 0.36) 80%,
+      rgba(255, 255, 255, 0.045) 100%
+    );
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1.5px 4px rgba(0, 0, 0, 0.4),
+    0 22px 52px -14px rgba(0, 0, 0, 0.72);
+  isolation: isolate;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
+}
+
+.glass-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.14) 35%,
+    rgba(255, 255, 255, 0.04) 68%,
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.glass-tile > * {
+  position: relative;
+  z-index: 3;
+}
+
+/* Smooth frosted glass pill (nav, tabs, chips, outline buttons) */
+.glass-pill {
+  position: relative;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.045) 55%,
+    rgba(20, 22, 28, 0.28) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.35),
+    0 12px 32px -10px rgba(0, 0, 0, 0.65);
+}
+
+/* Soft luminous bloom on active monochrome pills */
 .optic-bloom {
   box-shadow:
-    0 0 18px rgba(255, 255, 255, 0.28),
-    0 0 42px rgba(255, 255, 255, 0.08);
+    0 0 22px rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
-/* Subtle matte film vignette */
+/* Subtle vignette keeping edges grounded without killing backdrop refraction */
 .hero-vignette {
   background: radial-gradient(
-    ellipse 70% 62% at 50% 50%,
+    ellipse 78% 72% at 50% 50%,
     transparent 0%,
-    rgba(5, 5, 7, 0.56) 72%,
-    #050507 100%
+    rgba(7, 7, 9, 0.32) 72%,
+    rgba(7, 7, 9, 0.78) 100%
   );
 }
 
 /* Velocity-driven optical edge motion-blur strips (GPU opacity only, zero scroll jitter) */
 .motion-edge-top {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 100%);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
 }
 
 .motion-edge-bottom {
   background: linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0%, transparent 100%);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
   mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
 }
@@ -188,9 +237,10 @@
 }
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.18);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.34);
 }
 
 @media (prefers-reduced-motion: reduce) {

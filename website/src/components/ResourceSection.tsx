@@ -47,7 +47,7 @@ export function ResourceSection() {
   return (
     <section
       id="metrics"
-      className="relative border-t border-white/[0.07] bg-transparent px-6 py-24 lg:px-10 lg:py-32"
+      className="relative bg-transparent px-4 py-20 sm:px-6 lg:py-28"
     >
       <div className="mx-auto max-w-[1220px]">
         <motion.div
@@ -55,36 +55,36 @@ export function ResourceSection() {
           whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
           viewport={{ once: true, amount: 0.4 }}
           transition={{ duration: 0.55 }}
-          className="mb-14 text-center"
+          className="mb-12 text-center"
         >
-          <p className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/45">
-            [ Footprint ]
+          <p className="font-mono-tech text-[10px] uppercase tracking-[0.26em] text-white/50">
+            Footprint
           </p>
-          <h2 className="mt-4 font-display text-3xl uppercase text-white sm:text-5xl">
+          <h2 className="mt-3 font-display text-3xl uppercase text-white sm:text-5xl">
             40× lighter than Vantage.
           </h2>
         </motion.div>
 
-        <div className="hud-glass hud-ticks grid grid-cols-2 divide-x divide-y divide-white/[0.08] sm:grid-cols-4 sm:divide-y-0">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {GAUGES.map((g, idx) => (
             <motion.div
               key={g.label}
               initial={{ opacity: 0, y: 18, filter: 'blur(4px)' }}
               whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
               viewport={{ once: true, amount: 0.35 }}
-              transition={{ duration: 0.55, delay: idx * 0.08 }}
-              whileHover={{ y: -3 }}
-              className="group flex flex-col items-center py-10 text-center transition-colors hover:bg-white/[0.03]"
+              transition={{ duration: 0.55, delay: idx * 0.07 }}
+              whileHover={{ y: -4 }}
+              className="glass-tile flex flex-col items-center px-4 py-9 text-center"
             >
               <svg viewBox="0 0 80 80" className="h-14 w-14" aria-hidden="true">
-                <circle cx="40" cy="40" r={r} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.75" />
+                <circle cx="40" cy="40" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.5" />
                 <motion.circle
                   cx="40"
                   cy="40"
                   r={r}
                   fill="none"
                   stroke="#FFFFFF"
-                  strokeWidth="2"
+                  strokeWidth="2.75"
                   strokeLinecap="round"
                   strokeDasharray={c}
                   initial={{ strokeDashoffset: c }}
@@ -98,53 +98,51 @@ export function ResourceSection() {
                 <span className="font-display text-3xl text-white sm:text-4xl">
                   <CountUp target={g.target} decimals={g.decimals} />
                 </span>
-                <span className="font-mono-tech text-[11px] text-white/45">{g.unit}</span>
+                <span className="font-mono-tech text-[11px] text-white/55">{g.unit}</span>
               </div>
-              <span className="mt-1.5 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/45 transition-colors group-hover:text-white/80">
+              <span className="mt-1.5 font-mono-tech text-[10px] uppercase tracking-[0.14em] text-white/55">
                 {g.label}
               </span>
             </motion.div>
           ))}
         </div>
 
-        {/* Segmented dot-matrix RAM comparison card */}
-        <div className="hud-glass hud-notch mx-auto mt-14 max-w-3xl space-y-6 p-7 sm:p-9">
+        <div className="glass-slab mx-auto mt-10 max-w-3xl space-y-6 rounded-[32px] p-8 sm:p-10">
           {RAM_COMPARISON.map((row, idx) => (
             <motion.div
               key={row.name}
-              initial={{ opacity: 0, x: -14, filter: 'blur(4px)' }}
+              initial={{ opacity: 0, x: -12, filter: 'blur(4px)' }}
               whileInView={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
               viewport={{ once: true, amount: 0.4 }}
               transition={{ duration: 0.48, delay: idx * 0.08 }}
-              className="group"
             >
               <div className="mb-2.5 flex items-baseline justify-between gap-2 text-xs">
                 <span
                   className={
                     row.highlight
-                      ? 'font-medium uppercase tracking-[0.08em] text-white'
-                      : 'uppercase tracking-[0.08em] text-white/50 transition-colors group-hover:text-white/80'
+                      ? 'font-medium text-white'
+                      : 'text-white/60'
                   }
                 >
                   {row.name}
                 </span>
                 <span
                   className={`font-mono-tech ${
-                    row.highlight ? 'text-white' : 'text-white/45'
+                    row.highlight ? 'text-white' : 'text-white/50'
                   }`}
                 >
                   {row.label}
                 </span>
               </div>
-              <div className="seg-bar h-2.5 w-full overflow-hidden bg-white/[0.1]">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/[0.1] p-[2px]">
                 <motion.div
                   initial={{ scaleX: 0 }}
                   whileInView={{ scaleX: 1 }}
                   viewport={{ once: true, amount: 0.4 }}
                   transition={{ duration: 0.9, delay: idx * 0.09, ease: [0.22, 1, 0.36, 1] }}
                   style={{ width: `${Math.max(4, (row.mb / maxMb) * 100)}%` }}
-                  className={`h-full origin-left ${
-                    row.highlight ? 'bg-white' : 'bg-white/32'
+                  className={`h-full origin-left rounded-full ${
+                    row.highlight ? 'optic-bloom bg-white' : 'bg-white/38'
                   }`}
                 />
               </div>
@@ -152,22 +150,22 @@ export function ResourceSection() {
           ))}
         </div>
 
-        <div className="mt-16 grid gap-5 md:grid-cols-3">
+        <div className="mt-10 grid gap-4 md:grid-cols-3">
           {QUICK_SETUP.map((s, idx) => (
             <motion.div
               key={s.step}
               initial={{ opacity: 0, y: 16, filter: 'blur(4px)' }}
               whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
               viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.5, delay: idx * 0.09 }}
+              transition={{ duration: 0.5, delay: idx * 0.08 }}
               whileHover={{ y: -3 }}
-              className="hud-glass hud-notch p-6 transition-colors hover:border-white/35"
+              className="glass-tile p-7"
             >
-              <span className="font-mono-tech text-[10px] tracking-[0.22em] text-white/40">
-                [ {s.step} ]
+              <span className="font-mono-tech text-[10px] tracking-[0.2em] text-white/45">
+                {s.step}
               </span>
-              <h3 className="mt-3 font-display text-sm uppercase text-white">{s.title}</h3>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-white/50">{s.note}</p>
+              <h3 className="mt-3 font-display text-base uppercase text-white">{s.title}</h3>
+              <p className="mt-2 text-[11.5px] leading-relaxed text-white/60">{s.note}</p>
             </motion.div>
           ))}
         </div>

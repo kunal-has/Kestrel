@@ -13,7 +13,7 @@ function Word({
   progress: MotionValue<number>;
   range: [number, number];
 }) {
-  const opacity = useTransform(progress, range, [0.2, 1]);
+  const opacity = useTransform(progress, range, [0.22, 1]);
   const y = useTransform(progress, range, [6, 0]);
   return (
     <motion.span style={{ opacity, y }} className="mr-[0.28em] inline-block will-change-transform">
@@ -35,10 +35,10 @@ export function EditorialStatement() {
     <section
       ref={ref}
       aria-label="Positioning"
-      className="relative border-t border-white/[0.07] bg-transparent px-6 py-28 lg:px-10 lg:py-36"
+      className="relative bg-transparent px-4 py-20 sm:px-6 lg:py-32"
     >
-      <div className="hud-glass hud-ticks mx-auto max-w-[1060px] px-6 py-16 text-center sm:px-12 sm:py-20">
-        <h2 className="font-display text-3xl uppercase leading-[1.24] text-white sm:text-5xl lg:text-[3.45rem]">
+      <div className="glass-slab mx-auto max-w-[1060px] rounded-[36px] px-6 py-16 text-center sm:px-14 sm:py-24">
+        <h2 className="font-display text-2xl uppercase leading-[1.28] text-white sm:text-4xl lg:text-[3.2rem]">
           {words.map((word, i) => {
             const start = i / words.length;
             const end = start + 1 / words.length;
@@ -63,7 +63,7 @@ export function EditorialStatement() {
           {TAGS.map((tag) => (
             <span
               key={tag}
-              className="hud-glass-soft rounded-full px-3.5 py-1.5 font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/75"
+              className="glass-pill rounded-full px-4 py-1.5 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/80"
             >
               {tag}
             </span>

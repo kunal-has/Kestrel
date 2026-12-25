@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { MotionConfig } from 'framer-motion';
 import Lenis from 'lenis';
+import { ObsidianBackdrop } from './components/ObsidianBackdrop';
 import { ScrollProgress } from './components/ScrollProgress';
 import { ScrollMotionBlur } from './components/ScrollMotionBlur';
 import { Hero } from './components/Hero';
@@ -42,12 +43,8 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-screen bg-[#050507] text-[#F5F6F8]">
-        {/* Global fixed subtle HUD grid + frosted vertical light columns */}
-        <div
-          aria-hidden="true"
-          className="hud-atmosphere pointer-events-none fixed inset-0 z-0 opacity-90"
-        />
+      <div className="relative min-h-screen bg-[#070709] text-[#F5F6F8]">
+        <ObsidianBackdrop />
         <ScrollMotionBlur velocityRef={velocityRef} />
         <ScrollProgress />
         <main className="relative z-10">
