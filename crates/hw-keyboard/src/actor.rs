@@ -622,17 +622,21 @@ fn run_actor_loop(
     loop {
         let can_hw_watch = hid.tier() == KeyboardLightTier::FourZoneRgb
             && hid.four_zone_readback_supported != Some(false);
+        let idle_dim_pending = compositor.needs_idle_dim_transition();
         let is_idle_sleep = pending_settle.is_none()
             && pending_reasserts.is_empty()
+            && !idle_dim_pending
             && ((compositor.is_settled_blackout() && blackout_sent)
                 || (compositor.is_native_settled() && native_sent)
-                || (compositor.is_visually_settled() && static_settled_committed));
+                || (compositor.is_visually_settled(&telemetry) && static_settled_committed));
 
         hi_res_timer.set_active(!is_idle_sleep);
 
         let timeout = if is_idle_sleep {
-            if compositor.is_settled_blackout() && !can_hw_watch {
+            if compositor.is_settled_blackout() && !can_hw_watch && !settings.events.idle_dim_enabled {
                 Duration::from_secs(30)
+            } else if !can_hw_watch && settings.events.idle_dim_enabled {
+                Duration::from_secs(1)
             } else {
                 Duration::from_millis(140)
             }
@@ -706,6 +710,7 @@ fn run_actor_loop(
                     compositor.trigger_overlay(kind, accent, level_01, ignore_toggle);
                 }
                 ActorMsg::EcSettleAndPulse { kind, accent } => {
+                    had_control_msg = true;
                     let wait = Duration::from_millis(settings.ec_settle_ms.clamp(50, 500) as u64);
                     pending_settle = Some((Instant::now() + wait, kind, accent));
                 }
@@ -758,7 +763,7 @@ fn run_actor_loop(
                             let ctrl = build_lamparray_control_report(false);
                             let _ = hid.commit_bytes(&ctrl);
                             let pkt = build_lamparray_range_update_report(0, 23, cobalt, 0xFF);
-                            lines.push(format!("Sending 10B LampArray Cobalt range packet: {:02X?}", &pkt));
+                            lines.push(format!("Sending 10B LampArray Cobalt range packet: {pkt:02X?}"));
                             let r = hid.commit_bytes(&pkt);
                             if r.is_ok() {
                                 hid.lamparray_host_mode = true;
@@ -837,12 +842,14 @@ fn run_actor_loop(
             }
         }
 
-        // Skip redundant canvas renders when visually static & already committed (~0% CPU idle!).
+        // Skip redundant canvas renders when visually static & already committed (~0% CPU idle).
         if !had_control_msg
+            && pending_settle.is_none()
             && pending_reasserts.is_empty()
+            && !compositor.needs_idle_dim_transition()
             && ((compositor.is_settled_blackout() && blackout_sent)
                 || (compositor.is_native_settled() && native_sent)
-                || (compositor.is_visually_settled() && static_settled_committed))
+                || (compositor.is_visually_settled(&telemetry) && static_settled_committed))
         {
             if last_hw_poll.elapsed() >= Duration::from_millis(140) {
                 last_hw_poll = Instant::now();
@@ -868,7 +875,7 @@ fn run_actor_loop(
         let out = compositor.step(dt, &telemetry, need_spectrum);
 
         // True adaptive 60 Hz HID pacing:
-        // Fast ITE controllers (<=6.5ms commit, e.g. 1.3ms) stream at silky 60 Hz;
+        // Fast ITE controllers (<=6.5ms commit) stream at 60 Hz; slower USB bridges step down cleanly.
         // slower HID buses scale smoothly down so USB never stalls.
         let target_hz = settings.pace_mode.target_hz();
         let mut effective_hz = target_hz;
@@ -900,7 +907,7 @@ fn run_actor_loop(
             } else {
                 native_sent = false;
                 hid.write_software_frame(&out);
-                static_settled_committed = compositor.is_visually_settled();
+                static_settled_committed = compositor.is_visually_settled(&telemetry);
             }
         }
 
@@ -913,7 +920,7 @@ fn run_actor_loop(
             }
         }
 
-        // 2. Silky 60 Hz UI preview publishing aligned with the exact same deadline!
+        // Publish UI preview frames aligned to the same frame deadline.
         if last_dev_list_refresh.elapsed() >= Duration::from_secs(2) {
             last_dev_list_refresh = now;
             cached_audio_devices = compositor.audio_devices();

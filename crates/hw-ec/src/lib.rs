@@ -1,6 +1,5 @@
-//! Tier-3 Embedded Controller interface targeting **PawnIO ONLY** (`\\.\PawnIO`).
-//! Strictly NEVER loads or invokes `WinRing0` or unsigned kernel drivers.
-//! Register addresses are loaded strictly from external JSON profiles under `/profiles/`.
+//! Embedded Controller backend targeting the signed PawnIO driver (`\\.\PawnIO`).
+//! Register definitions are loaded from external JSON profiles under `/profiles/`.
 
 pub mod fan;
 pub mod pawnio;

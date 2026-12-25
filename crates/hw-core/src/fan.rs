@@ -73,8 +73,8 @@ impl Default for SafetyPolicy {
 impl SafetyPolicy {
     /// Clamps policy values so callers can never weaken safety thresholds.
     pub fn clamped(mut self) -> Self {
-        self.cpu_force_max_c = self.cpu_force_max_c.min(CPU_SAFETY_TEMP_C).max(60);
-        self.gpu_force_max_c = self.gpu_force_max_c.min(GPU_SAFETY_TEMP_C).max(60);
+        self.cpu_force_max_c = self.cpu_force_max_c.clamp(60, CPU_SAFETY_TEMP_C);
+        self.gpu_force_max_c = self.gpu_force_max_c.clamp(60, GPU_SAFETY_TEMP_C);
         self.hysteresis_c = self.hysteresis_c.clamp(2, 8);
         self.smoothing_window_ms = self.smoothing_window_ms.clamp(500, 10_000);
         self

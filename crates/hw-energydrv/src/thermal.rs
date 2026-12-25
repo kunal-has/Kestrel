@@ -19,7 +19,7 @@ impl EnergyDrvThermalProvider {
 #[async_trait]
 impl ThermalProvider for EnergyDrvThermalProvider {
     fn backend_name(&self) -> &'static str {
-        "EnergyDrv ITS (\\.\u{200b}\\EnergyDrv)"
+        r"EnergyDrv ITS (\\.\EnergyDrv)"
     }
 
     fn is_supported(&self) -> bool {

@@ -174,6 +174,56 @@ impl OwnedVariant {
             }))
         }
     }
+
+    fn from_bytes_as_i4(bytes: &[u8]) -> HwResult<Self> {
+        use windows::Win32::System::Ole::{
+            SafeArrayAccessData, SafeArrayCreateVector, SafeArrayDestroy, SafeArrayUnaccessData,
+        };
+        use windows::Win32::System::Variant::{
+            VARENUM, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_ARRAY, VT_I4,
+        };
+
+        unsafe {
+            let sa = SafeArrayCreateVector(VT_I4, 0, bytes.len() as u32);
+            if sa.is_null() {
+                return Err(HwError::Wmi {
+                    context: "SafeArrayCreateVector(VT_I4)".to_string(),
+                    message: "returned null SAFEARRAY pointer".to_string(),
+                });
+            }
+            let mut data_ptr: *mut c_void = std::ptr::null_mut();
+            if let Err(e) = SafeArrayAccessData(sa, &mut data_ptr) {
+                let _ = SafeArrayDestroy(sa);
+                return Err(HwError::Wmi {
+                    context: "SafeArrayAccessData(VT_I4)".to_string(),
+                    message: fmt_hr(&e),
+                });
+            }
+            let dst = std::slice::from_raw_parts_mut(data_ptr.cast::<i32>(), bytes.len());
+            for (d, &b) in dst.iter_mut().zip(bytes.iter()) {
+                *d = b as i32;
+            }
+            if let Err(e) = SafeArrayUnaccessData(sa) {
+                let _ = SafeArrayDestroy(sa);
+                return Err(HwError::Wmi {
+                    context: "SafeArrayUnaccessData(VT_I4)".to_string(),
+                    message: fmt_hr(&e),
+                });
+            }
+
+            Ok(Self(windows::Win32::System::Variant::VARIANT {
+                Anonymous: VARIANT_0 {
+                    Anonymous: std::mem::ManuallyDrop::new(VARIANT_0_0 {
+                        vt: VARENUM(VT_ARRAY.0 | VT_I4.0),
+                        wReserved1: 0,
+                        wReserved2: 0,
+                        wReserved3: 0,
+                        Anonymous: VARIANT_0_0_0 { parray: sa },
+                    }),
+                },
+            }))
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -186,10 +236,26 @@ impl Drop for OwnedVariant {
     }
 }
 
+/// Calls `CoUninitialize` on drop when this session initialized COM on the current thread.
+#[cfg(windows)]
+struct ComInitGuard(bool);
+
+#[cfg(windows)]
+impl Drop for ComInitGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe {
+                windows::Win32::System::Com::CoUninitialize();
+            }
+        }
+    }
+}
+
 #[cfg(windows)]
 pub struct ComWmiSession {
     services: windows::Win32::System::Wmi::IWbemServices,
-    _owns_com: bool,
+    // Field drop order is declaration order: `services` drops before `CoUninitialize`.
+    _com_guard: ComInitGuard,
 }
 
 #[cfg(windows)]
@@ -205,7 +271,7 @@ impl ComWmiSession {
 
         unsafe {
             let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let owns_com = hr.is_ok();
+            let com_guard = ComInitGuard(hr.is_ok());
             if hr.is_err() && hr != RPC_E_CHANGED_MODE {
                 return Err(HwError::Wmi {
                     context: "CoInitializeEx".to_string(),
@@ -242,7 +308,7 @@ impl ComWmiSession {
 
             Ok(Self {
                 services,
-                _owns_com: owns_com,
+                _com_guard: com_guard,
             })
         }
     }
@@ -308,6 +374,7 @@ impl ComWmiSession {
     ///    and passes `VT_I4`, retrying `VT_UI4` and `VT_UI1` on `WBEM_E_TYPE_MISMATCH`.
     /// 4. Executes on `__RELPATH` and extracts the first matching numeric property from `out_params`
     ///    (checking `value`, `Data`, `CurrentFanSpeed`, `Speed`, then first non-system numeric property).
+    ///
     /// Returns `(relpath, out_prop_name, u32_value)`.
     pub fn exec_wmi_instance_method(
         &self,
@@ -738,8 +805,15 @@ impl ComWmiSession {
         in_prop: &str,
         bytes: &[u8],
     ) -> HwResult<String> {
-        let var = OwnedVariant::from_bytes(bytes)?;
-        self.exec_with_single_param(class_name, method_name, in_prop, &var.0)
+        let var_u8 = OwnedVariant::from_bytes(bytes)?;
+        match self.exec_with_single_param(class_name, method_name, in_prop, &var_u8.0) {
+            Ok(rp) => Ok(rp),
+            Err(e) if e.to_string().contains("0x80041005") => {
+                let var_i4 = OwnedVariant::from_bytes_as_i4(bytes)?;
+                self.exec_with_single_param(class_name, method_name, in_prop, &var_i4.0)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     pub fn exec_in_string(
@@ -922,22 +996,27 @@ impl ComWmiSession {
                     context: format!("{class_name}::GetMethod({method_name})"),
                     message: fmt_hr(&e),
                 })?;
-            let in_params = sig_obj
-                .ok_or_else(|| HwError::Wmi {
-                    context: format!("{class_name}::{method_name}"),
-                    message: "method has no input parameter schema".to_string(),
-                })?
-                .SpawnInstance(0)
-                .map_err(|e| HwError::Wmi {
-                    context: format!("SpawnInstance({method_name})"),
-                    message: fmt_hr(&e),
-                })?;
+            let sig = sig_obj.ok_or_else(|| HwError::Wmi {
+                context: format!("{class_name}::{method_name}"),
+                message: "method has no input parameter schema".to_string(),
+            })?;
+            let in_names = list_non_system_properties(&sig);
+            let chosen_in = in_names
+                .iter()
+                .find(|n| n.eq_ignore_ascii_case(in_prop))
+                .cloned()
+                .or_else(|| in_names.into_iter().next())
+                .unwrap_or_else(|| in_prop.to_string());
+            let in_params = sig.SpawnInstance(0).map_err(|e| HwError::Wmi {
+                context: format!("SpawnInstance({method_name})"),
+                message: fmt_hr(&e),
+            })?;
 
-            let prop_w: Vec<u16> = in_prop.encode_utf16().chain(std::iter::once(0)).collect();
+            let prop_w: Vec<u16> = chosen_in.encode_utf16().chain(std::iter::once(0)).collect();
             in_params
                 .Put(windows::core::PCWSTR(prop_w.as_ptr()), 0, var, 0)
                 .map_err(|e| HwError::Wmi {
-                    context: format!("{method_name}.Put({in_prop})"),
+                    context: format!("{method_name}.Put({chosen_in})"),
                     message: fmt_hr(&e),
                 })?;
 
@@ -960,22 +1039,16 @@ impl ComWmiSession {
         }
     }
 
-    pub fn exec_two_in_u32(
+    pub fn exec_multi_in_u32(
         &self,
         class_name: &str,
         method_name: &str,
-        prop1: &str,
-        val1: u32,
-        prop2: &str,
-        val2: u32,
+        args: &[(&str, u32)],
     ) -> HwResult<String> {
         use windows::core::BSTR;
         use windows::Win32::System::Wmi::IWbemClassObject;
 
         let relpath = self.first_instance_relpath(class_name)?;
-        let v1 = OwnedVariant::from_u32(val1);
-        let v2 = OwnedVariant::from_u32(val2);
-
         unsafe {
             let mut class_obj: Option<IWbemClassObject> = None;
             self.services
@@ -1019,20 +1092,46 @@ impl ComWmiSession {
                     message: fmt_hr(&e),
                 })?;
 
-            let p1_w: Vec<u16> = prop1.encode_utf16().chain(std::iter::once(0)).collect();
-            let p2_w: Vec<u16> = prop2.encode_utf16().chain(std::iter::once(0)).collect();
-            in_params
-                .Put(windows::core::PCWSTR(p1_w.as_ptr()), 0, &v1.0, 0)
-                .map_err(|e| HwError::Wmi {
-                    context: format!("{method_name}.Put({prop1})"),
-                    message: fmt_hr(&e),
-                })?;
-            in_params
-                .Put(windows::core::PCWSTR(p2_w.as_ptr()), 0, &v2.0, 0)
-                .map_err(|e| HwError::Wmi {
-                    context: format!("{method_name}.Put({prop2})"),
-                    message: fmt_hr(&e),
-                })?;
+            for &(prop, val) in args {
+                let prop_w: Vec<u16> = prop.encode_utf16().chain(std::iter::once(0)).collect();
+                let candidates: Vec<OwnedVariant> = if val <= u8::MAX as u32 {
+                    vec![
+                        OwnedVariant::from_i4(val as i32),
+                        OwnedVariant::from_u32(val),
+                        OwnedVariant::from_u8(val as u8),
+                    ]
+                } else {
+                    vec![OwnedVariant::from_i4(val as i32), OwnedVariant::from_u32(val)]
+                };
+                let mut put_ok = false;
+                let mut last_err = None;
+                for v in &candidates {
+                    match in_params.Put(windows::core::PCWSTR(prop_w.as_ptr()), 0, &v.0, 0) {
+                        Ok(()) => {
+                            put_ok = true;
+                            break;
+                        }
+                        Err(e) if e.code().0 == WBEM_E_TYPE_MISMATCH => {
+                            last_err = Some(fmt_hr(&e));
+                        }
+                        Err(e) => {
+                            return Err(HwError::Wmi {
+                                context: format!("{method_name}.Put({prop})"),
+                                message: fmt_hr(&e),
+                            });
+                        }
+                    }
+                }
+                if !put_ok {
+                    return Err(HwError::Wmi {
+                        context: format!("{method_name}.Put({prop})"),
+                        message: format!(
+                            "Type mismatch across VT_I4/VT_UI4/VT_UI1: {}",
+                            last_err.unwrap_or_default()
+                        ),
+                    });
+                }
+            }
 
             let mut out_params: Option<IWbemClassObject> = None;
             self.services
@@ -1046,11 +1145,23 @@ impl ComWmiSession {
                     None,
                 )
                 .map_err(|e| HwError::Wmi {
-                    context: format!("{relpath}::{method_name}({prop1}={val1:#X},{prop2}={val2})"),
+                    context: format!("{relpath}::{method_name}"),
                     message: format!("HRESULT {}", fmt_hr(&e)),
                 })?;
             Ok(relpath)
         }
+    }
+
+    pub fn exec_two_in_u32(
+        &self,
+        class_name: &str,
+        method_name: &str,
+        prop1: &str,
+        val1: u32,
+        prop2: &str,
+        val2: u32,
+    ) -> HwResult<String> {
+        self.exec_multi_in_u32(class_name, method_name, &[(prop1, val1), (prop2, val2)])
     }
 
     pub fn query_fan_table_bounds(&self) -> HwResult<Vec<FanTableBounds>> {
@@ -1120,11 +1231,9 @@ impl ComWmiSession {
                     let raw_fan_table = if obj
                         .Get(w!("FanTable_Data"), 0, &mut v_ft.0, None, None)
                         .is_ok()
-                    {
-                        variant_to_u16_vec(&v_ft.0)
-                    } else if obj
-                        .Get(w!("Fan1_Speed"), 0, &mut v_ft.0, None, None)
-                        .is_ok()
+                        || obj
+                            .Get(w!("Fan1_Speed"), 0, &mut v_ft.0, None, None)
+                            .is_ok()
                     {
                         variant_to_u16_vec(&v_ft.0)
                     } else {
@@ -1135,11 +1244,9 @@ impl ComWmiSession {
                     let raw_sensor_table = if obj
                         .Get(w!("SensorTable_Data"), 0, &mut v_st.0, None, None)
                         .is_ok()
-                    {
-                        variant_to_u16_vec(&v_st.0)
-                    } else if obj
-                        .Get(w!("CPU_Upper_Temp"), 0, &mut v_st.0, None, None)
-                        .is_ok()
+                        || obj
+                            .Get(w!("CPU_Upper_Temp"), 0, &mut v_st.0, None, None)
+                            .is_ok()
                     {
                         variant_to_u16_vec(&v_st.0)
                     } else {

@@ -24,10 +24,55 @@ pub fn normalize_fan_rpm(raw: u32) -> Result<u32, String> {
     }
 }
 
+/// Validates a firmware `SensorTable_Data` array and returns 10 ascending Celsius breakpoints
+/// ONLY when the table contains real Celsius (or tenths-of-°C) values without `127`/out-of-range
+/// sentinels. Prevents unused firmware sensor slots (`127°C`) from triggering `safety_temp` and
+/// slamming all 10 fan steps to level 10 (max RPM).
+fn sanitize_sensor_temps(raw: &[u16]) -> Option<[f32; CURVE_POINT_COUNT]> {
+    if raw.len() < CURVE_POINT_COUNT {
+        return None;
+    }
+    let slice = &raw[..CURVE_POINT_COUNT];
+    // Detect tenths-of-°C tables (e.g., 350..=950).
+    let scale = if slice.iter().filter(|&&v| v > 0).all(|&v| (200..=1100).contains(&v))
+        && slice.iter().any(|&v| v >= 200)
+    {
+        0.1f32
+    } else {
+        1.0f32
+    };
+
+    let mut arr = [0.0f32; CURVE_POINT_COUNT];
+    let mut distinct = std::collections::BTreeSet::new();
+    for (i, &raw_v) in slice.iter().enumerate() {
+        let c = raw_v as f32 * scale;
+        // Reject sentinel values (e.g. 127°C disabled sensor slot, 0xFFFF, or invalid > 105°C).
+        // Slot 0 may occasionally be 0°C ("below first threshold"), all other slots must be 20..=105°C.
+        if i == 0 && raw_v == 0 {
+            arr[i] = MIN_CURVE_TEMP_C as f32;
+            continue;
+        }
+        if !(20.0..=105.0).contains(&c) {
+            return None;
+        }
+        if i > 0 && c < arr[i - 1] {
+            return None;
+        }
+        arr[i] = c;
+        distinct.insert(c.round() as i32);
+    }
+
+    if distinct.len() < 5 {
+        return None;
+    }
+    Some(arr)
+}
+
 /// Builds Lenovo's verified 64-byte `LENOVO_FAN_METHOD::Fan_Set_Table` payload using
-/// real parsed `LENOVO_FAN_TABLE_DATA` breakpoints and unit scale when present:
-/// - `buf[0] = 0x01`, `buf[1] = 0x00`, `buf[2..6] = 0x00`
-/// - `buf[6..26]`: ten 16-bit LE monotonic non-decreasing speed steps, locked to max at safety ceiling.
+/// real validated `LENOVO_FAN_TABLE_DATA` breakpoints (or the curve's own 10 points when
+/// firmware sensor rows contain sentinel values like `127`):
+/// - `buf[0] = 0x01` (`FSTM`), `buf[1] = 0x00` (`FSID`), `buf[2..6] = 0` (`FSTL`, with `FSTL=10` fallback in apply)
+/// - `buf[6..26]`: ten 16-bit LE monotonic non-decreasing level indices (`1..=10`), locked to max at safety ceiling.
 /// - `buf[26..64]`: zero-padded.
 pub fn build_lenovo_fan_table_from_bounds(
     curve: &FanCurve,
@@ -36,47 +81,25 @@ pub fn build_lenovo_fan_table_from_bounds(
     let mut sanitized = curve.clone();
     sanitized.validate_and_enforce_safety()?;
 
-    let temp_points: [f32; CURVE_POINT_COUNT] = if let Some(b) = bounds {
-        if b.raw_sensor_table.len() >= CURVE_POINT_COUNT {
-            let mut arr = [0.0f32; CURVE_POINT_COUNT];
-            for (i, slot) in arr.iter_mut().enumerate() {
-                *slot = b.raw_sensor_table[i] as f32;
+    let temp_points: [f32; CURVE_POINT_COUNT] = bounds
+        .and_then(|b| sanitize_sensor_temps(&b.raw_sensor_table))
+        .unwrap_or_else(|| {
+            if sanitized.points.len() == CURVE_POINT_COUNT {
+                std::array::from_fn(|i| sanitized.points[i].temp_c as f32)
+            } else {
+                std::array::from_fn(|i| {
+                    MIN_CURVE_TEMP_C as f32
+                        + (MAX_CURVE_TEMP_C - MIN_CURVE_TEMP_C) as f32
+                            * (i as f32 / (CURVE_POINT_COUNT - 1) as f32)
+                })
             }
-            arr
-        } else {
-            let lo = b.min_temp_c.unwrap_or(MIN_CURVE_TEMP_C as u32) as f32;
-            let hi = b
-                .max_temp_c
-                .unwrap_or(MAX_CURVE_TEMP_C as u32)
-                .max(lo as u32 + 1) as f32;
-            std::array::from_fn(|i| lo + (hi - lo) * (i as f32 / (CURVE_POINT_COUNT - 1) as f32))
-        }
-    } else {
-        std::array::from_fn(|i| {
-            MIN_CURVE_TEMP_C as f32
-                + (MAX_CURVE_TEMP_C - MIN_CURVE_TEMP_C) as f32
-                    * (i as f32 / (CURVE_POINT_COUNT - 1) as f32)
-        })
-    };
+        });
 
-    let (min_unit, max_unit): (u16, u16) = if let Some(b) = bounds {
-        let tbl_min = b.raw_fan_table.iter().copied().min();
-        let tbl_max = b.raw_fan_table.iter().copied().max();
-        let lo = b
-            .min_fan_speed
-            .map(|v| v as u16)
-            .or(tbl_min)
-            .unwrap_or(0);
-        let hi = b
-            .max_fan_speed
-            .map(|v| v as u16)
-            .or(tbl_max)
-            .unwrap_or(10)
-            .max(lo.max(1));
-        (lo, hi)
-    } else {
-        (0, 10)
-    };
+    // Lenovo `LENOVO_FAN_METHOD::Fan_Set_Table` ALWAYS expects discrete firmware level
+    // indices (`1..=10`, NEVER raw RPM like 5200 or x100 values like 50!) and enforces
+    // Lenovo's minimum step floor `[1, 1, 1, 1, 1, 1, 1, 1, 3, 5]` on modern LOQ/Legion BIOS.
+    const LENOVO_MIN_LEVELS: [u16; CURVE_POINT_COUNT] = [1, 1, 1, 1, 1, 1, 1, 1, 3, 5];
+    let (min_unit, max_unit): (u16, u16) = (1, 10);
 
     let safety_temp = sanitized.channel.safety_temp_c() as f32;
     let mut steps = [0u16; CURVE_POINT_COUNT];
@@ -86,14 +109,10 @@ pub fn build_lenovo_fan_table_from_bounds(
         } else {
             sanitized.evaluate(temp)
         };
-        let mapped = if duty == 0 {
-            0
-        } else {
-            let frac = duty as f32 / 100.0;
-            (min_unit as f32 + frac * (max_unit.saturating_sub(min_unit) as f32))
-                .round()
-                .clamp(min_unit as f32, max_unit as f32) as u16
-        };
+        let frac = duty as f32 / 100.0;
+        let mapped = (min_unit as f32 + frac * (max_unit.saturating_sub(min_unit) as f32))
+            .round()
+            .clamp(LENOVO_MIN_LEVELS[i] as f32, max_unit as f32) as u16;
         steps[i] = mapped;
     }
 
@@ -106,6 +125,12 @@ pub fn build_lenovo_fan_table_from_bounds(
         *last = max_unit;
     }
 
+    // Standard Lenovo 64-byte FanTable struct (matching LenovoLegionToolkit + LenovoLegionLinux):
+    //   [0]     FSTM = 1 (Fan Speed Table Mode)
+    //   [1]     FSID = 0 (Fan Set ID)
+    //   [2..6]  FSTL = 0 (u32 LE; apply_curve falls back to FSTL = 10 for Gen 10 BIOS if needed)
+    //   [6..26] FSS0..FSS9 (10 x u16 LE level indices in 1..=10)
+    //   [26..64] zero padding
     let mut buf = [0u8; 64];
     buf[0] = 0x01;
     buf[1] = 0x00;
@@ -169,13 +194,34 @@ impl WmiFanController {
     }
 
     fn bounds_for_channel(&self, channel: hw_core::FanChannel) -> Option<&FanTableBounds> {
-        let want_fan_id = match channel {
-            hw_core::FanChannel::Cpu => 0,
-            hw_core::FanChannel::Gpu => 1,
+        let preferred_pairs: &[(u32, u32)] = match channel {
+            hw_core::FanChannel::Cpu => &[(1, 4), (0, 3), (1, 1), (0, 0)],
+            hw_core::FanChannel::Gpu => &[(2, 5), (1, 4), (1, 1)],
         };
+        // Prefer Custom-mode (255 or 4) rows whose SensorTable_Data passes Celsius validation.
+        for &(fid, sid) in preferred_pairs {
+            if let Some(b) = self.bounds.iter().find(|b| {
+                (b.mode == 255 || b.mode == 4)
+                    && b.fan_id == fid
+                    && b.sensor_id == sid
+                    && sanitize_sensor_temps(&b.raw_sensor_table).is_some()
+            }) {
+                return Some(b);
+            }
+        }
+        // Fallback: any mode matching preferred (fan_id, sensor_id) with valid Celsius table.
+        for &(fid, sid) in preferred_pairs {
+            if let Some(b) = self.bounds.iter().find(|b| {
+                b.fan_id == fid
+                    && b.sensor_id == sid
+                    && sanitize_sensor_temps(&b.raw_sensor_table).is_some()
+            }) {
+                return Some(b);
+            }
+        }
         self.bounds
             .iter()
-            .find(|b| b.fan_id == want_fan_id)
+            .find(|b| sanitize_sensor_temps(&b.raw_sensor_table).is_some())
             .or_else(|| self.bounds.first())
     }
 }
@@ -246,14 +292,24 @@ impl FanController for WmiFanController {
                 }
 
                 if has_fm_get {
-                    let f1 = crate::methods::fan_method_get_current_speed(&session, 1)
-                        .or_else(|_| crate::methods::fan_method_get_current_speed(&session, 0))
-                        .ok()
-                        .and_then(|raw| normalize_fan_rpm(raw).ok());
-                    let f2 = crate::methods::fan_method_get_current_speed(&session, 2)
-                        .or_else(|_| crate::methods::fan_method_get_current_speed(&session, 1))
-                        .ok()
-                        .and_then(|raw| normalize_fan_rpm(raw).ok());
+                    // Use paired 1-based (1, 2) or 0-based (0, 1) fan IDs so Fan 1 is never duplicated into Fan 2.
+                    let (f1, f2) =
+                        if let Ok(raw1) = crate::methods::fan_method_get_current_speed(&session, 1)
+                        {
+                            let v1 = normalize_fan_rpm(raw1).ok();
+                            let v2 = crate::methods::fan_method_get_current_speed(&session, 2)
+                                .ok()
+                                .and_then(|raw| normalize_fan_rpm(raw).ok());
+                            (v1, v2)
+                        } else {
+                            let v1 = crate::methods::fan_method_get_current_speed(&session, 0)
+                                .ok()
+                                .and_then(|raw| normalize_fan_rpm(raw).ok());
+                            let v2 = crate::methods::fan_method_get_current_speed(&session, 1)
+                                .ok()
+                                .and_then(|raw| normalize_fan_rpm(raw).ok());
+                            (v1, v2)
+                        };
                     if let Some(v) = f1 {
                         rpms.push(v);
                     }
@@ -359,7 +415,6 @@ impl FanController for WmiFanController {
         sanitized.validate_and_enforce_safety()?;
         let bound_opt = self.bounds_for_channel(sanitized.channel).cloned();
         let payload = build_lenovo_fan_table_from_bounds(&sanitized, bound_opt.as_ref())?;
-        let used_fw_bounds = bound_opt.is_some();
 
         #[cfg(windows)]
         {
@@ -371,6 +426,8 @@ impl FanController for WmiFanController {
                     "SetSmartFanMode",
                     ThermalMode::Custom.to_wmi_code(),
                 )?;
+                // Give the EC a brief settle window to switch into Custom (255) before writing the table.
+                std::thread::sleep(std::time::Duration::from_millis(120));
                 let mode_readback =
                     crate::methods::gamezone_call_out_u32(&session, "GetSmartFanMode")?;
                 if mode_readback != ThermalMode::Custom.to_wmi_code() {
@@ -387,24 +444,69 @@ impl FanController for WmiFanController {
                     crate::methods::OTHER_FEATURE_FULL_FAN_SPEED,
                     0,
                 );
+                let _ = crate::methods::fan_method_set_full_speed(&session, false);
+                std::thread::sleep(std::time::Duration::from_millis(30));
 
-                let relpath = crate::methods::fan_method_set_table(&session, &payload)?;
+                // Try FSTL=0 first (standard across Legion / LOQ Gen 7–9 & LenovoLegionLinux),
+                // then FSTL=10 (Gen 10 BIOS), with safe-floor retries if BIOS rejects low steps.
+                let mut candidates: Vec<([u8; 64], &'static str)> = Vec::with_capacity(4);
+                candidates.push((payload, "FSTL=0"));
+                let mut fstl10_payload = payload;
+                fstl10_payload[2..6].copy_from_slice(&(CURVE_POINT_COUNT as u32).to_le_bytes());
+                candidates.push((fstl10_payload, "FSTL=10"));
+
+                const SAFE_FLOOR: [u16; 10] = [1, 1, 2, 3, 4, 5, 6, 7, 9, 10];
+                let mut safe_payload = payload;
+                for (i, &min_lvl) in SAFE_FLOOR.iter().enumerate() {
+                    let off = 6 + i * 2;
+                    let cur = u16::from_le_bytes([safe_payload[off], safe_payload[off + 1]]);
+                    let clamped = cur.max(min_lvl).min(10);
+                    let [lo, hi] = clamped.to_le_bytes();
+                    safe_payload[off] = lo;
+                    safe_payload[off + 1] = hi;
+                }
+                candidates.push((safe_payload, "FSTL=0 safe-floor"));
+                let mut safe_fstl10 = safe_payload;
+                safe_fstl10[2..6].copy_from_slice(&(CURVE_POINT_COUNT as u32).to_le_bytes());
+                candidates.push((safe_fstl10, "FSTL=10 safe-floor"));
+
+                let mut chosen: Option<(String, [u8; 64], &'static str)> = None;
+                let mut last_err = None;
+                for (cand, label) in candidates {
+                    match crate::methods::fan_method_set_table(&session, &cand) {
+                        Ok(rp) => {
+                            chosen = Some((rp, cand, label));
+                            break;
+                        }
+                        Err(e) => {
+                            last_err = Some(e);
+                        }
+                    }
+                }
+                let (relpath, final_payload, variant_label) = match chosen {
+                    Some(v) => v,
+                    None => return Err(last_err.unwrap()),
+                };
+
+                // Re-clear Full Fan Speed after table commit so EC follows the table cleanly.
+                let _ = crate::methods::other_method_set_feature(
+                    &session,
+                    crate::methods::OTHER_FEATURE_FULL_FAN_SPEED,
+                    0,
+                );
+
+                let applied_levels: Vec<u16> = (0..CURVE_POINT_COUNT)
+                    .map(|i| u16::from_le_bytes([final_payload[6 + i * 2], final_payload[7 + i * 2]]))
+                    .collect();
 
                 Ok((
                     relpath,
-                    payload.to_vec(),
+                    final_payload.to_vec(),
                     FanCurveApplyResult {
                         tier: FanTier::WmiFanTable,
                         mode: FanMode::CustomCurve,
                         verified: true,
-                        message: format!(
-                            "Custom Curve Applied ({})",
-                            if used_fw_bounds {
-                                "FW table scale"
-                            } else {
-                                "0-10 scale"
-                            }
-                        ),
+                        message: format!("Applied {applied_levels:?} ({variant_label})"),
                         read_back_points: Some(sanitized.points),
                     },
                 ))
@@ -503,12 +605,17 @@ impl FanController for WmiFanController {
                 );
                 let _ = crate::methods::gamezone_call_in_u32(&session, "SetFanFullSpeed", 0);
                 let _ = crate::methods::gamezone_call_in_u32(&session, "SetFanCooling", 0);
-                crate::methods::gamezone_call_in_u32(
-                    &session,
-                    "SetSmartFanMode",
-                    ThermalMode::Balanced.to_wmi_code(),
-                )
-                .map(|_| ())
+                // NEVER overwrite the user's Quiet (1) or Performance (3) thermal mode!
+                // Only exit Custom (255) back to Balanced (2) when restoring BIOS automatic fan control.
+                let cur_mode = crate::methods::gamezone_call_out_u32(&session, "GetSmartFanMode").ok();
+                if cur_mode == Some(ThermalMode::Custom.to_wmi_code()) {
+                    let _ = crate::methods::gamezone_call_in_u32(
+                        &session,
+                        "SetSmartFanMode",
+                        ThermalMode::Balanced.to_wmi_code(),
+                    );
+                }
+                Ok(())
             })
             .await
             .map_err(|e| HwError::Wmi {
@@ -538,6 +645,20 @@ mod tests {
     }
 
     #[test]
+    fn fan_table_ignores_sentinel_127_sensor_rows() {
+        let curve = FanCurve::default_cpu();
+        let bad_bounds = FanTableBounds {
+            raw_sensor_table: vec![127; 10],
+            ..Default::default()
+        };
+        let payload = build_lenovo_fan_table_from_bounds(&curve, Some(&bad_bounds)).unwrap();
+        let step0 = u16::from_le_bytes([payload[6], payload[7]]);
+        let step1 = u16::from_le_bytes([payload[8], payload[9]]);
+        assert!(step0 <= 4, "sentinel 127 must not force step 0 to max (got {step0})");
+        assert!(step1 <= 4, "sentinel 127 must not force step 1 to max (got {step1})");
+    }
+
+    #[test]
     fn rpm_normalization_matches_spec() {
         assert_eq!(normalize_fan_rpm(0).unwrap(), 0);
         assert_eq!(normalize_fan_rpm(26).unwrap(), 2600);
@@ -551,12 +672,17 @@ mod tests {
         let curve = FanCurve::default_cpu();
         let bounds = FanTableBounds {
             min_fan_speed: Some(0),
-            max_fan_speed: Some(50),
+            max_fan_speed: Some(5200),
             raw_sensor_table: vec![30, 40, 50, 60, 70, 75, 80, 85, 90, 95],
             ..Default::default()
         };
         let payload = build_lenovo_fan_table_from_bounds(&curve, Some(&bounds)).unwrap();
+        // Every step in `FSS0..FSS9` MUST stay strictly in Lenovo's `0..=10` index range!
+        for i in 0..10 {
+            let lvl = u16::from_le_bytes([payload[6 + i * 2], payload[6 + i * 2 + 1]]);
+            assert!(lvl <= 10, "step {i} exceeded 10: {lvl}");
+        }
         let last_level = u16::from_le_bytes([payload[6 + 9 * 2], payload[6 + 9 * 2 + 1]]);
-        assert_eq!(last_level, 50);
+        assert_eq!(last_level, 10);
     }
 }

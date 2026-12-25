@@ -126,8 +126,10 @@ pub fn query_win32_battery() -> BatteryTelemetry {
     };
     use windows::Win32::System::IO::DeviceIoControl;
 
-    let mut out = BatteryTelemetry::default();
-    out.ac_connected = is_ac_connected();
+    let mut out = BatteryTelemetry {
+        ac_connected: is_ac_connected(),
+        ..Default::default()
+    };
 
     let Ok(hdev) = (unsafe {
         SetupDiGetClassDevsW(
@@ -183,7 +185,7 @@ pub fn query_win32_battery() -> BatteryTelemetry {
                 None,
             );
         }
-        if req_len < 8 || req_len > 8192 {
+        if !(8..=8192).contains(&req_len) {
             continue;
         }
 

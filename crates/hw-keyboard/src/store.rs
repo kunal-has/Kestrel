@@ -27,14 +27,16 @@ pub fn load_lighting_store() -> LightingStore {
         .unwrap_or_default();
 
     let Ok(mut store) = serde_json::from_str::<LightingStore>(&raw) else {
-        let mut def = LightingStore::default();
-        def.custom_fn_space_codes = preserved_codes;
-        return def;
+        return LightingStore {
+            custom_fn_space_codes: preserved_codes,
+            ..Default::default()
+        };
     };
     if store.schema_version != 3 || store.profiles.len() < 5 {
-        let mut def = LightingStore::default();
-        def.custom_fn_space_codes = preserved_codes;
-        return def;
+        return LightingStore {
+            custom_fn_space_codes: preserved_codes,
+            ..Default::default()
+        };
     }
     for def in LightingProfile::default_slots() {
         if !store.profiles.iter().any(|p| p.id == def.id) {

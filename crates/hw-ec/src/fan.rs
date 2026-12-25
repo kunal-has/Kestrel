@@ -92,10 +92,9 @@ impl FanController for PawnIoEcFanController {
 
     fn supports_curve_editing(&self) -> bool {
         self.is_supported()
-            && self
-                .profile
-                .as_ref()
-                .is_some_and(|p| p.registers.fan1_duty_write.is_some())
+            && self.profile.as_ref().is_some_and(|p| {
+                p.protocol == EcFanProtocol::ThinkPad0x2F || p.registers.fan1_duty_write.is_some()
+            })
     }
 
     async fn fan_count(&self) -> HwResult<u8> {
@@ -162,18 +161,23 @@ impl FanController for PawnIoEcFanController {
             ));
         }
 
-        let duty_reg = profile.registers.fan1_duty_write.ok_or(HwError::Unsupported {
-            feature: "PawnIO EC duty write register",
-        })?;
+        let duty_reg = if profile.protocol == EcFanProtocol::ThinkPad0x2F {
+            THINKPAD_EC_FAN_REG
+        } else {
+            profile.registers.fan1_duty_write.ok_or(HwError::Unsupported {
+                feature: "PawnIO EC duty write register",
+            })?
+        };
 
         let mut sanitized = curve.clone();
         sanitized.validate_and_enforce_safety()?;
 
         let module_dir = self.module_dir.clone();
+        // Start at a moderate midpoint duty; FanEngine's closed loop tracks live temps continuously.
         let target_duty_pct = if sanitized.mode == FanMode::FullSpeed {
             100
         } else {
-            sanitized.evaluate(sanitized.channel.safety_temp_c() as f32)
+            sanitized.evaluate(55.0)
         };
         let raw_duty = Self::scale_duty(&profile, target_duty_pct);
 
@@ -251,7 +255,18 @@ impl FanController for PawnIoEcFanController {
         tokio::task::spawn_blocking(move || {
             let helper = PawnIoEcFanController::new(EcTierStatus::default(), Some(profile.clone()), module_dir);
             let dev = helper.open_with_module(&profile)?;
-            dev.write_ec_byte(reg, val)
+            if profile.protocol != EcFanProtocol::ThinkPad0x2F {
+                if let Some(mode_reg) = profile.registers.fan_mode_select {
+                    dev.write_ec_byte(mode_reg, profile.registers.fan_mode_manual_value)?;
+                }
+            }
+            dev.write_ec_byte(reg, val)?;
+            if profile.protocol != EcFanProtocol::ThinkPad0x2F {
+                if let Some(reg2) = profile.registers.fan2_duty_write {
+                    let _ = dev.write_ec_byte(reg2, val);
+                }
+            }
+            Ok(())
         })
         .await
         .map_err(|e| HwError::BackendUnavailable {

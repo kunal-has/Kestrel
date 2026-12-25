@@ -149,6 +149,9 @@ fn spawn_vk_coord_hook(shared: Arc<Mutex<InputShared>>) {
                             started_at: now,
                         });
                     }
+                    while g.key_times.len() >= 64 {
+                        g.key_times.pop_front();
+                    }
                     g.key_times.push_back(now);
                     g.wake_cb.clone()
                 } else {

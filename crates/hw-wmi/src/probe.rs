@@ -189,7 +189,12 @@ fn probe_wmi_capabilities_sync() -> HwResult<WmiProbeResult> {
     result.has_refresh_rate_data = result.class_present("LENOVO_INTERNAL_PANEL_REFRESH_RATE_DATA");
     result.has_acpi_thermal_zone = result.class_present("MSAcpi_ThermalZoneTemperature");
 
-    if result.has_gamezone || result.has_other_method || result.has_fan_method {
+    if result.has_gamezone
+        || result.has_other_method
+        || result.has_fan_method
+        || result.has_its_op_mode
+        || result.has_lighting_method
+    {
         if let Ok(session) = crate::methods::connect_com_lenovo() {
             // Runtime method introspection for Diagnostics Method Inspector
             for cls in [

@@ -54,8 +54,9 @@ pub fn probe_gpu_topology() -> GpuTopology {
         });
     }
 
-    // Deduplicate identical adapters sometimes reported twice across hybrid displays.
-    adapters.dedup_by(|a, b| a.vendor_id == b.vendor_id && a.device_id == b.device_id && a.name == b.name);
+    // Deduplicate identical adapters reported across hybrid displays (even if non-adjacent).
+    let mut seen = std::collections::HashSet::new();
+    adapters.retain(|a| seen.insert((a.vendor_id, a.device_id, a.name.clone())));
 
     let mut discrete_gpu_name = None;
     let mut integrated_gpu_name = None;

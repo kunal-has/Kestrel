@@ -50,6 +50,7 @@ struct ScreenShared {
 
 struct ScreenSharedWrap {
     data: Mutex<ScreenShared>,
+    active: AtomicBool,
     started: AtomicBool,
 }
 
@@ -68,6 +69,7 @@ impl ScreenSyncEngine {
                     latest_sample_srgb: None,
                     running: AtomicBool::new(true),
                 }),
+                active: AtomicBool::new(false),
                 started: AtomicBool::new(false),
             }),
         }
@@ -79,6 +81,10 @@ impl ScreenSyncEngine {
         }
         #[cfg(windows)]
         spawn_gdi_capture_thread(Arc::clone(&self.shared));
+    }
+
+    pub fn set_active(&self, active: bool) {
+        self.shared.active.store(active, Ordering::SeqCst);
     }
 
     pub fn step(&self, dt: f32, cfg: ScreenSyncConfig) -> [LinearRgb; 4] {
@@ -105,6 +111,12 @@ impl ScreenSyncEngine {
 impl Default for ScreenSyncEngine {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Drop for ScreenSyncEngine {
+    fn drop(&mut self) {
+        self.shared.data.lock().running.store(false, Ordering::SeqCst);
     }
 }
 
@@ -285,6 +297,10 @@ fn spawn_gdi_capture_thread(shared: Arc<ScreenSharedWrap>) {
             let mut grid = [RgbColor::BLACK; GRID_W * GRID_H];
 
             while shared.data.lock().running.load(Ordering::Relaxed) {
+                if !shared.active.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(200));
+                    continue;
+                }
                 let tick_start = Instant::now();
                 let screen_w = GetSystemMetrics(SM_CXSCREEN);
                 let screen_h = GetSystemMetrics(SM_CYSCREEN);
@@ -388,8 +404,8 @@ mod tests {
             area: CaptureArea::BottomEdge,
         };
         let (srgb, _) = extract_vibrant_four_zones_ex(&grid, &cfg);
-        for z in 0..4 {
-            assert!(srgb[z].r > 180 && srgb[z].b < 80);
+        for c in &srgb {
+            assert!(c.r > 180 && c.b < 80);
         }
     }
 }

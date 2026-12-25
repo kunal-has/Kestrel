@@ -61,10 +61,11 @@ impl KeyboardLightProvider for EnergyDrvBacklightProvider {
         let level = match raw & 0x03 {
             0 => WhiteBacklightLevel::Off,
             1 => WhiteBacklightLevel::Low,
-            _ => WhiteBacklightLevel::High,
+            2 => WhiteBacklightLevel::High,
+            _ => WhiteBacklightLevel::Auto,
         };
         state.white_level = level;
-        state.brightness = level as u8;
+        state.brightness = (level as u8).min(2) * 50;
         Ok(state)
     }
 

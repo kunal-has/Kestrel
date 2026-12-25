@@ -32,18 +32,27 @@ type FnPowerGetActiveOverlay = unsafe extern "system" fn(*mut GUID) -> u32;
 
 #[cfg(windows)]
 fn load_powrprof_fns() -> Option<(FnPowerGetActiveOverlay, FnPowerSetActiveOverlay)> {
+    use std::sync::OnceLock;
     use windows::core::{s, w};
+    use windows::Win32::Foundation::FARPROC;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
-    unsafe {
+    static CACHE: OnceLock<Option<(FnPowerGetActiveOverlay, FnPowerSetActiveOverlay)>> =
+        OnceLock::new();
+    *CACHE.get_or_init(|| unsafe {
         let lib = LoadLibraryW(w!("powrprof.dll")).ok()?;
-        let get_fn = GetProcAddress(lib, s!("PowerGetActiveOverlayScheme"))?;
-        let set_fn = GetProcAddress(lib, s!("PowerSetActiveOverlayScheme"))?;
+        let get_fn: FARPROC = GetProcAddress(lib, s!("PowerGetActiveOverlayScheme"));
+        let set_fn: FARPROC = GetProcAddress(lib, s!("PowerSetActiveOverlayScheme"));
+        let (get_fn, set_fn) = (get_fn?, set_fn?);
         Some((
-            std::mem::transmute::<_, FnPowerGetActiveOverlay>(get_fn),
-            std::mem::transmute::<_, FnPowerSetActiveOverlay>(set_fn),
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, FnPowerGetActiveOverlay>(
+                get_fn,
+            ),
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, FnPowerSetActiveOverlay>(
+                set_fn,
+            ),
         ))
-    }
+    })
 }
 
 pub fn is_power_overlay_supported() -> bool {

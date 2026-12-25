@@ -1,7 +1,6 @@
-//! Universal 3-tier keyboard lighting controller, verified HID protocols,
-//! single-actor persistent transport, 24×6 linear canvas, 4-layer compositor,
-//! `rustfft` audio DSP, DXGI screen sync, coordinate-only input reactivity,
-//! and atomic schema-v2 JSON profile store.
+//! Keyboard lighting engine: HID packet encoders, persistent transport actor,
+//! 24x6 linear canvas compositor, WASAPI FFT audio DSP, GDI screen sync,
+//! coordinate-only key reactivity, and atomic schema-v3 profile persistence.
 
 pub mod actor;
 pub mod audio_dsp;

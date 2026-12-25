@@ -34,7 +34,7 @@ struct NvmlTable {
 }
 
 #[cfg(windows)]
-static NVML_STATE: OnceLock<Result<NvmlTable, String>> = OnceLock::new();
+static NVML_TABLE: OnceLock<NvmlTable> = OnceLock::new();
 
 #[cfg(windows)]
 fn nvml_dll_exists() -> bool {
@@ -46,44 +46,57 @@ fn nvml_dll_exists() -> bool {
 
 #[cfg(windows)]
 fn nvml_table() -> Result<&'static NvmlTable, String> {
-    NVML_STATE
-        .get_or_init(|| {
-            use windows::core::{s, w};
-            use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    if let Some(table) = NVML_TABLE.get() {
+        return Ok(table);
+    }
+    use windows::core::{s, w};
+    use windows::Win32::Foundation::FreeLibrary;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
-            unsafe {
-                let lib = LoadLibraryW(w!("nvml.dll"))
-                    .or_else(|_| LoadLibraryW(w!(r"C:\Windows\System32\nvml.dll")))
-                    .map_err(|e| format!("LoadLibraryW(nvml.dll): {e}"))?;
-                let init: FnNvmlInitV2 = std::mem::transmute(
-                    GetProcAddress(lib, s!("nvmlInit_v2"))
-                        .ok_or_else(|| "missing nvmlInit_v2".to_string())?,
-                );
-                let rc = init();
-                if rc != 0 {
-                    return Err(format!("nvmlInit_v2 returned code {rc}"));
-                }
-                let get_handle: FnNvmlDeviceGetHandleByIndexV2 = std::mem::transmute(
-                    GetProcAddress(lib, s!("nvmlDeviceGetHandleByIndex_v2"))
-                        .ok_or_else(|| "missing nvmlDeviceGetHandleByIndex_v2".to_string())?,
-                );
-                let get_temp: FnNvmlDeviceGetTemperature = std::mem::transmute(
-                    GetProcAddress(lib, s!("nvmlDeviceGetTemperature"))
-                        .ok_or_else(|| "missing nvmlDeviceGetTemperature".to_string())?,
-                );
-                let get_power: FnNvmlDeviceGetPowerUsage = std::mem::transmute(
-                    GetProcAddress(lib, s!("nvmlDeviceGetPowerUsage"))
-                        .ok_or_else(|| "missing nvmlDeviceGetPowerUsage".to_string())?,
-                );
-                Ok(NvmlTable {
-                    get_handle,
-                    get_temp,
-                    get_power,
-                })
+    unsafe {
+        let lib = LoadLibraryW(w!("nvml.dll"))
+            .or_else(|_| LoadLibraryW(w!(r"C:\Windows\System32\nvml.dll")))
+            .map_err(|e| format!("LoadLibraryW(nvml.dll): {e}"))?;
+
+        let load_res = (|| -> Result<NvmlTable, String> {
+            let init: FnNvmlInitV2 = std::mem::transmute(
+                GetProcAddress(lib, s!("nvmlInit_v2"))
+                    .ok_or_else(|| "missing nvmlInit_v2".to_string())?,
+            );
+            let rc = init();
+            if rc != 0 {
+                return Err(format!("nvmlInit_v2 returned code {rc}"));
             }
-        })
-        .as_ref()
-        .map_err(|e| e.clone())
+            let get_handle: FnNvmlDeviceGetHandleByIndexV2 = std::mem::transmute(
+                GetProcAddress(lib, s!("nvmlDeviceGetHandleByIndex_v2"))
+                    .ok_or_else(|| "missing nvmlDeviceGetHandleByIndex_v2".to_string())?,
+            );
+            let get_temp: FnNvmlDeviceGetTemperature = std::mem::transmute(
+                GetProcAddress(lib, s!("nvmlDeviceGetTemperature"))
+                    .ok_or_else(|| "missing nvmlDeviceGetTemperature".to_string())?,
+            );
+            let get_power: FnNvmlDeviceGetPowerUsage = std::mem::transmute(
+                GetProcAddress(lib, s!("nvmlDeviceGetPowerUsage"))
+                    .ok_or_else(|| "missing nvmlDeviceGetPowerUsage".to_string())?,
+            );
+            Ok(NvmlTable {
+                get_handle,
+                get_temp,
+                get_power,
+            })
+        })();
+
+        match load_res {
+            Ok(table) => {
+                let _ = NVML_TABLE.set(table);
+                Ok(NVML_TABLE.get().unwrap())
+            }
+            Err(err) => {
+                let _ = FreeLibrary(lib);
+                Err(err)
+            }
+        }
+    }
 }
 
 /// Checks if any NVIDIA PCI display adapter (`VEN_10DE`) is currently in `D0` active state

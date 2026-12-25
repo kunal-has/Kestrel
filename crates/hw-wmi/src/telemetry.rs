@@ -81,9 +81,9 @@ pub fn sample_telemetry_sync(
     let mut fan2_rpm: Option<u32> = None;
     let mut fan2_source: Option<String> = None;
     let mut cpu_freq_mhz: Option<u32> = None;
-    let mut fan_max_rpm: Option<u32> = None;
+    let fan_max_rpm: Option<u32> = None;
     let mut thermal_mode = ThermalMode::Balanced;
-    let mut charge_mode = ChargeMode::Normal;
+    let charge_mode = ChargeMode::Normal;
 
     // 1. LENOVO_OTHER_METHOD (modern LOQ / Legion / Yoga / ThinkBook primary source)
     if let Some(s) = session.filter(|_| caps.has_other_method) {
@@ -246,23 +246,26 @@ pub fn sample_telemetry_sync(
 
     // 2. Older Legion Gen 6/7 LENOVO_FAN_METHOD::Fan_GetCurrentFanSpeed fallback
     if let Some(s) = session
-        .filter(|_| caps.fan_has_get_current_speed && (fan1_rpm.is_none() || fan2_rpm.is_none()))
+        .filter(|_| caps.fan_has_get_current_speed && fan1_rpm.is_none() && fan2_rpm.is_none())
     {
-        if fan1_rpm.is_none() {
-            if let Ok(raw) = crate::methods::fan_method_get_current_speed(s, 1)
-                .or_else(|_| crate::methods::fan_method_get_current_speed(s, 0))
-            {
-                if let Ok(rpm) = normalize_fan_rpm(raw) {
-                    fan1_rpm = Some(rpm);
-                    fan1_source = Some("FAN_METHOD".to_string());
+        if let Ok(raw1) = crate::methods::fan_method_get_current_speed(s, 1) {
+            if let Ok(rpm) = normalize_fan_rpm(raw1) {
+                fan1_rpm = Some(rpm);
+                fan1_source = Some("FAN_METHOD".to_string());
+            }
+            if let Ok(raw2) = crate::methods::fan_method_get_current_speed(s, 2) {
+                if let Ok(rpm) = normalize_fan_rpm(raw2) {
+                    fan2_rpm = Some(rpm);
+                    fan2_source = Some("FAN_METHOD".to_string());
                 }
             }
-        }
-        if fan2_rpm.is_none() {
-            if let Ok(raw) = crate::methods::fan_method_get_current_speed(s, 2)
-                .or_else(|_| crate::methods::fan_method_get_current_speed(s, 1))
-            {
-                if let Ok(rpm) = normalize_fan_rpm(raw) {
+        } else if let Ok(raw0) = crate::methods::fan_method_get_current_speed(s, 0) {
+            if let Ok(rpm) = normalize_fan_rpm(raw0) {
+                fan1_rpm = Some(rpm);
+                fan1_source = Some("FAN_METHOD".to_string());
+            }
+            if let Ok(raw1) = crate::methods::fan_method_get_current_speed(s, 1) {
+                if let Ok(rpm) = normalize_fan_rpm(raw1) {
                     fan2_rpm = Some(rpm);
                     fan2_source = Some("FAN_METHOD".to_string());
                 }
@@ -270,7 +273,7 @@ pub fn sample_telemetry_sync(
         }
     }
 
-    // 3. LENOVO_GAMEZONE_DATA probes
+    // 3. LENOVO_GAMEZONE_DATA probes (only query fallback sensors when OTHER_METHOD didn't provide them)
     if let Some(s) = session.filter(|_| caps.has_gamezone) {
         match crate::methods::gamezone_call_out_u32(s, "GetSmartFanMode") {
             Ok(raw) => {
@@ -296,152 +299,136 @@ pub fn sample_telemetry_sync(
             }),
         }
 
-        match crate::methods::gamezone_call_out_u32(s, "GetCPUTemp") {
-            Ok(raw) => {
-                let valid = (10..=115).contains(&raw);
-                if valid && cpu_temp_c.is_none() {
-                    cpu_temp_c = Some(raw as f32);
-                    temp_source = Some("GameZone WMI".to_string());
+        if cpu_temp_c.is_none() {
+            match crate::methods::gamezone_call_out_u32(s, "GetCPUTemp") {
+                Ok(raw) => {
+                    let valid = (10..=115).contains(&raw);
+                    if valid {
+                        cpu_temp_c = Some(raw as f32);
+                        temp_source = Some("GameZone WMI".to_string());
+                    }
+                    raw_probes.push(RawSensorProbe {
+                        probe_name: "GAMEZONE GetCPUTemp".to_string(),
+                        raw_value: raw.to_string(),
+                        normalized_value: if valid {
+                            format!("{raw}°C")
+                        } else {
+                            "Invalid".to_string()
+                        },
+                        status_ok: valid,
+                        status_text: if valid {
+                            "OK".to_string()
+                        } else {
+                            "Out of range".to_string()
+                        },
+                    });
                 }
-                raw_probes.push(RawSensorProbe {
+                Err(e) => raw_probes.push(RawSensorProbe {
                     probe_name: "GAMEZONE GetCPUTemp".to_string(),
-                    raw_value: raw.to_string(),
-                    normalized_value: if valid {
-                        format!("{raw}°C")
-                    } else {
-                        "Invalid".to_string()
-                    },
-                    status_ok: valid,
-                    status_text: if valid {
-                        "OK".to_string()
-                    } else {
-                        "Out of range".to_string()
-                    },
-                });
+                    raw_value: "--".to_string(),
+                    normalized_value: "--".to_string(),
+                    status_ok: false,
+                    status_text: e.to_string(),
+                }),
             }
-            Err(e) => raw_probes.push(RawSensorProbe {
-                probe_name: "GAMEZONE GetCPUTemp".to_string(),
-                raw_value: "--".to_string(),
-                normalized_value: "--".to_string(),
-                status_ok: false,
-                status_text: e.to_string(),
-            }),
         }
 
-        match crate::methods::gamezone_call_out_u32(s, "GetGPUTemp") {
-            Ok(raw) => {
-                let valid = (10..=110).contains(&raw);
-                if caps.has_discrete_gpu && valid && gpu_temp_c.is_none() {
-                    gpu_temp_c = Some(raw as f32);
-                    gpu_source = Some("GameZone WMI".to_string());
+        if caps.has_discrete_gpu && gpu_temp_c.is_none() {
+            match crate::methods::gamezone_call_out_u32(s, "GetGPUTemp") {
+                Ok(raw) => {
+                    let valid = (10..=110).contains(&raw);
+                    if valid {
+                        gpu_temp_c = Some(raw as f32);
+                        gpu_source = Some("GameZone WMI".to_string());
+                    }
+                    raw_probes.push(RawSensorProbe {
+                        probe_name: "GAMEZONE GetGPUTemp".to_string(),
+                        raw_value: raw.to_string(),
+                        normalized_value: if valid {
+                            format!("{raw}°C")
+                        } else {
+                            "Invalid".to_string()
+                        },
+                        status_ok: valid,
+                        status_text: if valid {
+                            "OK".to_string()
+                        } else {
+                            "Out of range".to_string()
+                        },
+                    });
                 }
-                raw_probes.push(RawSensorProbe {
+                Err(e) => raw_probes.push(RawSensorProbe {
                     probe_name: "GAMEZONE GetGPUTemp".to_string(),
-                    raw_value: raw.to_string(),
-                    normalized_value: if valid {
-                        format!("{raw}°C")
-                    } else {
-                        "Invalid".to_string()
-                    },
-                    status_ok: valid,
-                    status_text: if valid {
-                        "OK".to_string()
-                    } else {
-                        "Out of range".to_string()
-                    },
-                });
+                    raw_value: "--".to_string(),
+                    normalized_value: "--".to_string(),
+                    status_ok: false,
+                    status_text: e.to_string(),
+                }),
             }
-            Err(e) => raw_probes.push(RawSensorProbe {
-                probe_name: "GAMEZONE GetGPUTemp".to_string(),
-                raw_value: "--".to_string(),
-                normalized_value: "--".to_string(),
-                status_ok: false,
-                status_text: e.to_string(),
-            }),
         }
 
-        match crate::methods::gamezone_call_out_u32(s, "GetFan1Speed") {
-            Ok(raw) => match normalize_fan_rpm(raw) {
-                Ok(rpm) => {
-                    if fan1_rpm.is_none() {
+        if fan1_rpm.is_none() {
+            match crate::methods::gamezone_call_out_u32(s, "GetFan1Speed") {
+                Ok(raw) => match normalize_fan_rpm(raw) {
+                    Ok(rpm) => {
                         fan1_rpm = Some(rpm);
                         fan1_source = Some("GameZone WMI".to_string());
+                        raw_probes.push(RawSensorProbe {
+                            probe_name: "GAMEZONE GetFan1Speed".to_string(),
+                            raw_value: raw.to_string(),
+                            normalized_value: format!("{rpm} RPM"),
+                            status_ok: true,
+                            status_text: "OK".to_string(),
+                        });
                     }
-                    raw_probes.push(RawSensorProbe {
+                    Err(msg) => raw_probes.push(RawSensorProbe {
                         probe_name: "GAMEZONE GetFan1Speed".to_string(),
                         raw_value: raw.to_string(),
-                        normalized_value: format!("{rpm} RPM"),
-                        status_ok: true,
-                        status_text: "OK".to_string(),
-                    });
-                }
-                Err(msg) => raw_probes.push(RawSensorProbe {
+                        normalized_value: "Rejected".to_string(),
+                        status_ok: false,
+                        status_text: msg,
+                    }),
+                },
+                Err(e) => raw_probes.push(RawSensorProbe {
                     probe_name: "GAMEZONE GetFan1Speed".to_string(),
-                    raw_value: raw.to_string(),
-                    normalized_value: "Rejected".to_string(),
+                    raw_value: "--".to_string(),
+                    normalized_value: "--".to_string(),
                     status_ok: false,
-                    status_text: msg,
+                    status_text: e.to_string(),
                 }),
-            },
-            Err(e) => raw_probes.push(RawSensorProbe {
-                probe_name: "GAMEZONE GetFan1Speed".to_string(),
-                raw_value: "--".to_string(),
-                normalized_value: "--".to_string(),
-                status_ok: false,
-                status_text: e.to_string(),
-            }),
+            }
         }
 
-        match crate::methods::gamezone_call_out_u32(s, "GetFan2Speed") {
-            Ok(raw) => match normalize_fan_rpm(raw) {
-                Ok(rpm) => {
-                    if fan2_rpm.is_none() {
+        if fan2_rpm.is_none() {
+            match crate::methods::gamezone_call_out_u32(s, "GetFan2Speed") {
+                Ok(raw) => match normalize_fan_rpm(raw) {
+                    Ok(rpm) => {
                         fan2_rpm = Some(rpm);
                         fan2_source = Some("GameZone WMI".to_string());
+                        raw_probes.push(RawSensorProbe {
+                            probe_name: "GAMEZONE GetFan2Speed".to_string(),
+                            raw_value: raw.to_string(),
+                            normalized_value: format!("{rpm} RPM"),
+                            status_ok: true,
+                            status_text: "OK".to_string(),
+                        });
                     }
-                    raw_probes.push(RawSensorProbe {
+                    Err(msg) => raw_probes.push(RawSensorProbe {
                         probe_name: "GAMEZONE GetFan2Speed".to_string(),
                         raw_value: raw.to_string(),
-                        normalized_value: format!("{rpm} RPM"),
-                        status_ok: true,
-                        status_text: "OK".to_string(),
-                    });
-                }
-                Err(msg) => raw_probes.push(RawSensorProbe {
+                        normalized_value: "Rejected".to_string(),
+                        status_ok: false,
+                        status_text: msg,
+                    }),
+                },
+                Err(e) => raw_probes.push(RawSensorProbe {
                     probe_name: "GAMEZONE GetFan2Speed".to_string(),
-                    raw_value: raw.to_string(),
-                    normalized_value: "Rejected".to_string(),
+                    raw_value: "--".to_string(),
+                    normalized_value: "--".to_string(),
                     status_ok: false,
-                    status_text: msg,
+                    status_text: e.to_string(),
                 }),
-            },
-            Err(e) => raw_probes.push(RawSensorProbe {
-                probe_name: "GAMEZONE GetFan2Speed".to_string(),
-                raw_value: "--".to_string(),
-                normalized_value: "--".to_string(),
-                status_ok: false,
-                status_text: e.to_string(),
-            }),
-        }
-
-        if caps.has_discrete_gpu {
-            gpu_power_watts = crate::methods::gamezone_call_out_u32(s, "GetGPUPow")
-                .ok()
-                .filter(|&v| v < 500)
-                .map(|v| v as f32);
-        }
-        cpu_freq_mhz = crate::methods::gamezone_call_out_u32(s, "GetCpuFrequency")
-            .ok()
-            .filter(|&v| (200..=10_000).contains(&v));
-        fan_max_rpm = crate::methods::gamezone_call_out_u32(s, "GetFanMaxSpeed")
-            .ok()
-            .filter(|&v| v > 0 && v <= 12_000);
-        if let Ok(pm) = crate::methods::gamezone_call_out_u32(s, "GetPowerChargeMode") {
-            charge_mode = match pm {
-                1 => ChargeMode::Conservation,
-                2 => ChargeMode::RapidCharge,
-                _ => ChargeMode::Normal,
-            };
+            }
         }
     }
 
@@ -494,25 +481,21 @@ pub fn sample_telemetry_sync(
         }
     }
 
-    // 5. Universal ACPI Thermal Zone fallback
-    let (acpi_c, acpi_raw, acpi_status) = if caps.has_acpi_thermal_zone {
-        crate::lib_util::read_acpi_thermal_zone_detailed()
-    } else {
-        (None, None, "Class absent".to_string())
-    };
-    if cpu_temp_c.is_none() {
+    // 5. Universal ACPI Thermal Zone fallback (only open WMIConnection if primary sources missed CPU temp)
+    if cpu_temp_c.is_none() && caps.has_acpi_thermal_zone {
+        let (acpi_c, acpi_raw, acpi_status) = crate::lib_util::read_acpi_thermal_zone_detailed();
         if let Some(t) = acpi_c {
             cpu_temp_c = Some(t);
             temp_source = Some("ACPI ThermalZone".to_string());
         }
+        raw_probes.push(RawSensorProbe {
+            probe_name: "MSAcpi_ThermalZoneTemperature".to_string(),
+            raw_value: acpi_raw.map_or("--".to_string(), |r| format!("{r} dK")),
+            normalized_value: acpi_c.map_or("--".to_string(), |c| format!("{c:.1}°C")),
+            status_ok: acpi_c.is_some(),
+            status_text: acpi_status,
+        });
     }
-    raw_probes.push(RawSensorProbe {
-        probe_name: "MSAcpi_ThermalZoneTemperature".to_string(),
-        raw_value: acpi_raw.map_or("--".to_string(), |r| format!("{r} dK")),
-        normalized_value: acpi_c.map_or("--".to_string(), |c| format!("{c:.1}°C")),
-        status_ok: acpi_c.is_some(),
-        status_text: acpi_status,
-    });
 
     // 5b. Universal Windows ThermalZoneInformation PerfCounter fallback (ThinkPad / IdeaPad / Yoga)
     if cpu_temp_c.is_none() {

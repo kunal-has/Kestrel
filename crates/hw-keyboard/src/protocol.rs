@@ -55,7 +55,7 @@ pub fn build_four_zone_report(state: &LightingState) -> [u8; FOUR_ZONE_REPORT_LE
     buf
 }
 
-/// Fast path for 30 FPS software effect streaming into 4-Zone hardware (`0xCC 0x16 Static`).
+/// Fast path for software effect streaming into 4-Zone hardware (`0xCC 0x16 Static`).
 pub fn build_four_zone_static_rgb(
     zones: [RgbColor; 4],
     brightness_pct: u8,

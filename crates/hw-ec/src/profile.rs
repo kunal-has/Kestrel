@@ -104,9 +104,13 @@ impl EcProfile {
                     .to_string(),
             ));
         }
-        if !lower_mod.ends_with(".bin") {
+        if self.ec_module.contains('/')
+            || self.ec_module.contains('\\')
+            || self.ec_module.contains("..")
+            || !lower_mod.ends_with(".bin")
+        {
             return Err(HwError::Profile(format!(
-                "ec_module '{}' must be a compiled PawnIO .bin module",
+                "ec_module '{}' must be a plain filename ending in .bin",
                 self.ec_module
             )));
         }
@@ -115,8 +119,8 @@ impl EcProfile {
                 "rpm_scale must be a positive finite number".to_string(),
             ));
         }
-        self.safety.cpu_force_max_c = self.safety.cpu_force_max_c.min(CPU_SAFETY_TEMP_C).max(60);
-        self.safety.gpu_force_max_c = self.safety.gpu_force_max_c.min(GPU_SAFETY_TEMP_C).max(60);
+        self.safety.cpu_force_max_c = self.safety.cpu_force_max_c.clamp(60, CPU_SAFETY_TEMP_C);
+        self.safety.gpu_force_max_c = self.safety.gpu_force_max_c.clamp(60, GPU_SAFETY_TEMP_C);
 
         // Unverified profiles can never perform EC register writes.
         if !self.verified {

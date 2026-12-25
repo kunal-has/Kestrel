@@ -108,20 +108,30 @@ pub fn fan_method_set_table(session: &ComWmiSession, payload: &[u8; 64]) -> HwRe
 }
 
 #[cfg(windows)]
+pub fn fan_method_set_full_speed(session: &ComWmiSession, enabled: bool) -> HwResult<String> {
+    session.exec_in_u32(
+        "LENOVO_FAN_METHOD",
+        "Fan_Set_FullSpeed",
+        "Status",
+        u32::from(enabled),
+    )
+}
+
+#[cfg(windows)]
 pub fn lighting_method_set_status(
     session: &ComWmiSession,
     lighting_id: u8,
     brightness_level: u8,
     state_type: u8,
 ) -> HwResult<()> {
-    let _ = session.exec_two_in_u32(
+    let _ = session.exec_multi_in_u32(
         "LENOVO_LIGHTING_METHOD",
         "Set_Lighting_Current_Status",
-        "Current_Brightness_Level",
-        brightness_level as u32,
-        "Current_State_Type",
-        state_type as u32,
+        &[
+            ("Lighting_ID", lighting_id as u32),
+            ("Current_State_Type", state_type as u32),
+            ("Current_Brightness_Level", brightness_level as u32),
+        ],
     )?;
-    let _ = lighting_id;
     Ok(())
 }

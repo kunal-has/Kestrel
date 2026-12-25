@@ -217,6 +217,12 @@ impl Default for AudioVisualizerEngine {
     }
 }
 
+impl Drop for AudioVisualizerEngine {
+    fn drop(&mut self) {
+        self.shared.running.store(false, Ordering::SeqCst);
+    }
+}
+
 #[cfg(windows)]
 mod com_notify {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -338,7 +344,10 @@ unsafe fn enumerate_render_devices(
 #[inline]
 unsafe fn decode_sample(ptr: *const u8, fmt: SampleFmt) -> f32 {
     match fmt {
-        SampleFmt::F32 => std::ptr::read_unaligned(ptr.cast::<f32>()),
+        SampleFmt::F32 => {
+            let v = std::ptr::read_unaligned(ptr.cast::<f32>());
+            if v.is_finite() { v } else { 0.0 }
+        }
         SampleFmt::I16 => std::ptr::read_unaligned(ptr.cast::<i16>()) as f32 / 32768.0,
         SampleFmt::I24 => {
             let b0 = *ptr as i32;

@@ -113,9 +113,11 @@ impl LightingCompositor {
         }
         self.audio.set_active(is_music);
 
-        if profile.id != "off" && profile.effect == EffectKind::ScreenSync {
+        let is_screen = profile.id != "off" && profile.effect == EffectKind::ScreenSync;
+        if is_screen {
             self.screen.ensure_started();
         }
+        self.screen.set_active(is_screen);
         if profile.id != "off"
             && (profile.effect == EffectKind::Reactive || profile.params.overlay_enabled)
         {
@@ -255,10 +257,20 @@ impl LightingCompositor {
             && self.idle_dim_factor >= 0.999
     }
 
-    /// True when the active effect produces a completely steady image with zero ongoing motion
-    /// (`Static`, idle `Reactive` with no live keypress ripples, or `Thermal` between 1s telemetry ticks),
-    /// allowing the lighting actor to sleep at ~0% CPU until the next keypress, telemetry tick, or edit!
-    pub fn is_visually_settled(&self) -> bool {
+    /// True when the system has crossed the configured idle-dim timeout (or woken back up)
+    /// and the lighting actor needs to wake from idle sleep to animate the fade.
+    pub fn needs_idle_dim_transition(&self) -> bool {
+        if !self.settings.events.idle_dim_enabled {
+            return self.is_idle_dimmed || self.idle_dim_factor < 0.999;
+        }
+        let timeout_secs = (self.settings.events.idle_timeout_min.max(1) as f32) * 60.0;
+        let want_dim = InputReactiveTracker::system_idle_seconds() >= timeout_secs;
+        want_dim != self.is_idle_dimmed
+    }
+
+    /// True when the active effect produces a steady image with no ongoing motion,
+    /// allowing the lighting actor to sleep until the next keypress, telemetry tick, or edit.
+    pub fn is_visually_settled(&self, telemetry: &TelemetryInputs) -> bool {
         if self.crossfade_started_at.is_some() || !self.overlays.is_empty() {
             return false;
         }
@@ -268,10 +280,17 @@ impl LightingCompositor {
         {
             return false;
         }
+        if self.needs_idle_dim_transition() {
+            return false;
+        }
         let max_age = ((self.active_profile.params.reactive_fade_ms.max(150) as f32) / 1000.0).max(0.45);
         match self.active_profile.effect {
-            EffectKind::Static | EffectKind::Thermal => {
+            EffectKind::Static => {
                 !self.active_profile.params.overlay_enabled || !self.input.has_active_activity(max_age)
+            }
+            EffectKind::Thermal => {
+                let hot = telemetry.cpu_temp_c.max(telemetry.gpu_temp_c) >= 88.0;
+                !hot && (!self.active_profile.params.overlay_enabled || !self.input.has_active_activity(max_age))
             }
             EffectKind::Reactive => !self.input.has_active_activity(max_age),
             _ => false,
