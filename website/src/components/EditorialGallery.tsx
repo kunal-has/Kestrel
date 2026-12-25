@@ -9,12 +9,8 @@ import {
 } from 'framer-motion';
 import { ArrowUpRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { APP_TABS } from '../data/kestrelData';
-import { ScrambleText } from './ScrambleText';
 
-/**
- * Editorial asymmetric parallax screenshot spread (Photo 2) +
- * stark brutalist index with smooth pointer-following screenshot preview (Photo 3).
- */
+/** Asymmetric editorial spread (NatGeo) + stark index with pointer preview (Yannick). */
 export function EditorialGallery() {
   const sectionRef = useRef<HTMLElement>(null);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
@@ -30,28 +26,25 @@ export function EditorialGallery() {
     offset: ['start end', 'end start'],
   });
 
-  const colSlowY = useTransform(scrollYProgress, [0, 1], [36, -28]);
+  const colSlowY = useTransform(scrollYProgress, [0, 1], [32, -26]);
   const colMidY = useTransform(scrollYProgress, [0, 1], [-22, 34]);
-  const colFastY = useTransform(scrollYProgress, [0, 1], [54, -46]);
+  const colFastY = useTransform(scrollYProgress, [0, 1], [50, -44]);
 
   useEffect(() => {
     if (lightboxIdx === null) return;
-    function onKey(e: KeyboardEvent) {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightboxIdx(null);
-      if (e.key === 'ArrowRight') {
-        setLightboxIdx((i) => (i === null ? null : (i + 1) % APP_TABS.length));
-      }
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowRight') setLightboxIdx((i) => (i === null ? null : (i + 1) % APP_TABS.length));
+      if (e.key === 'ArrowLeft')
         setLightboxIdx((i) => (i === null ? null : (i - 1 + APP_TABS.length) % APP_TABS.length));
-      }
-    }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxIdx]);
 
   const cols = [
     { tabs: [APP_TABS[0], APP_TABS[3]], y: colSlowY, indices: [0, 3] },
-    { tabs: [APP_TABS[1], APP_TABS[4]], y: colMidY, indices: [1, 4], offsetClass: 'md:mt-16' },
+    { tabs: [APP_TABS[1], APP_TABS[4]], y: colMidY, indices: [1, 4], offsetClass: 'md:mt-20' },
     { tabs: [APP_TABS[2], APP_TABS[5]], y: colFastY, indices: [2, 5], offsetClass: 'lg:mt-8' },
   ];
 
@@ -61,33 +54,30 @@ export function EditorialGallery() {
     <section
       id="gallery"
       ref={sectionRef}
-      aria-label="Full window screenshot gallery"
-      className="relative overflow-x-clip border-b border-[#1E232E]"
+      className="relative overflow-x-clip border-t border-white/[0.06] bg-[#08090C] px-6 py-24 lg:px-12 lg:py-32"
     >
-      <div className="mx-auto max-w-[1380px] border-x border-[#1E232E] px-4 py-20 sm:px-8 sm:py-28">
-        {/* Editorial magazine header */}
-        <div className="mb-14 grid gap-6 border-b border-[#1E232E] pb-8 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+      <div className="mx-auto max-w-[1380px]">
+        <div className="mb-16 flex flex-wrap items-end justify-between gap-6 border-b border-white/[0.08] pb-10">
           <div>
-            <p className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[#5D6577]">
-              {'[/>]'} <ScrambleText text="02 / CAPTURED ON REAL HARDWARE" />
+            <p className="font-mono-tech text-[10px] uppercase tracking-[0.28em] text-white/40">
+              03 / Real Hardware Captures
             </p>
-            <h2 className="mt-3 font-display text-4xl font-bold text-[#F2F4F8] sm:text-6xl">
-              Every frame,{' '}
-              <span className="font-pixel font-normal text-[#9CA4B5]">unfiltered</span>.
+            <h2 className="mt-3 font-display text-4xl font-medium text-white sm:text-6xl">
+              Every frame, unfiltered.
             </h2>
           </div>
-          <p className="max-w-md border-l border-[#32394A] pl-5 text-xs leading-relaxed text-[#9CA4B5] sm:text-sm">
-            Lossless 1475×950 captures straight from Kestrel v0.1.1 running on a Lenovo LOQ 83DV — enhanced with subtle micro-contrast only (zero AI redrawing). Click any plate to inspect full size.
+          <p className="max-w-sm text-[13px] leading-relaxed text-white/45">
+            Native 1475×950 captures from Kestrel v0.1.1 on a Lenovo LOQ 83DV — lossless micro-contrast only, zero AI redrawing.
           </p>
         </div>
 
-        {/* Staggered 3-column scroll-parallax spread */}
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {/* Staggered 3-column parallax plates */}
+        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
           {cols.map((col, ci) => (
             <motion.div
               key={ci}
               style={{ y: col.y }}
-              className={`flex flex-col gap-6 will-change-transform ${col.offsetClass ?? ''}`}
+              className={`flex flex-col gap-10 will-change-transform ${col.offsetClass ?? ''}`}
             >
               {col.tabs.map((tab, ti) => {
                 const realIdx = col.indices[ti];
@@ -96,38 +86,32 @@ export function EditorialGallery() {
                     key={tab.id}
                     type="button"
                     onClick={() => setLightboxIdx(realIdx)}
-                    onPointerMove={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-                      e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
-                    }}
-                    initial={{ opacity: 0, clipPath: 'inset(14% 0% 0% 0%)' }}
+                    initial={{ opacity: 0, clipPath: 'inset(12% 0% 0% 0%)' }}
                     whileInView={{ opacity: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
                     viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                    className="group spotlight-card block w-full text-left"
+                    transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                    className="group block w-full text-left"
                   >
-                    <div className="aspect-[1475/950] w-full overflow-hidden bg-[#060709]">
-                      <img
-                        src={tab.image}
-                        alt={`${tab.label} screenshot`}
-                        loading="lazy"
-                        className="h-full w-full object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between border-t border-[#1E232E] px-4 py-3.5">
-                      <div>
-                        <div className="flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.16em] text-[#5D6577]">
-                          <span>[0{realIdx + 1}]</span>
-                          <span
-                            className="h-1.5 w-1.5"
-                            style={{ backgroundColor: tab.accent }}
-                          />
-                          <ScrambleText text={tab.label.toUpperCase()} />
-                        </div>
-                        <p className="mt-1 text-xs font-medium text-[#F2F4F8]">{tab.title}</p>
+                    <div className="overflow-hidden border border-white/[0.1] bg-[#050507] transition-colors duration-300 group-hover:border-white/35">
+                      <div className="aspect-[1475/950] w-full overflow-hidden">
+                        <img
+                          src={tab.image}
+                          alt={`${tab.label} capture`}
+                          loading="lazy"
+                          className="h-full w-full object-contain transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                        />
                       </div>
-                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#5D6577] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#E2E5EC]" />
+                    </div>
+                    <div className="mt-3 flex items-baseline justify-between gap-2">
+                      <div className="flex items-baseline gap-3">
+                        <span className="font-mono-tech text-[10px] text-white/35">
+                          0{realIdx + 1}
+                        </span>
+                        <span className="font-display text-sm font-medium text-white">
+                          {tab.label}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-white/35 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
                     </div>
                   </motion.button>
                 );
@@ -136,52 +120,45 @@ export function EditorialGallery() {
           ))}
         </div>
 
-        {/* Halftone editorial divider */}
-        <div className="halftone-band my-16 h-6 w-full border-y border-[#1E232E]" aria-hidden="true" />
-
-        {/* Brutalist monochrome index with pointer-following thumbnail preview */}
+        {/* Minimalist monochrome index with floating hover preview */}
         <div
-          className="relative"
+          className="relative mt-24"
           onPointerMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            rawX.set(e.clientX - rect.left + 24);
-            rawY.set(e.clientY - rect.top - 90);
+            rawX.set(e.clientX - rect.left + 28);
+            rawY.set(e.clientY - rect.top - 92);
           }}
           onMouseLeave={() => setHoveredIdx(null)}
         >
-          <div className="mb-4 font-mono-tech text-[10px] uppercase tracking-[0.2em] text-[#5D6577]">
-            {'[/>]'} INDEX — HOVER TO PREVIEW · CLICK TO EXPAND
-          </div>
-
-          <div className="divide-y divide-[#1E232E] border-y border-[#1E232E]">
+          <p className="mb-4 font-mono-tech text-[10px] uppercase tracking-[0.26em] text-white/35">
+            Index — Hover to preview · Click to expand
+          </p>
+          <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
             {APP_TABS.map((tab, idx) => (
               <button
                 key={tab.id}
                 type="button"
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onClick={() => setLightboxIdx(idx)}
-                className="group relative flex w-full items-center justify-between gap-4 py-5 text-left transition-colors hover:bg-[#101218] sm:px-4"
+                className="group flex w-full items-center justify-between gap-4 py-5 text-left transition-colors hover:bg-white/[0.025] sm:px-3"
               >
-                <div className="flex items-center gap-4 sm:gap-8">
-                  <span className="font-mono-tech text-xs text-[#5D6577]">
-                    [/{String(idx + 1).padStart(2, '0')}]
+                <div className="flex items-baseline gap-5 sm:gap-10">
+                  <span className="font-mono-tech text-[11px] text-white/30">
+                    /{String(idx + 1).padStart(2, '0')}
                   </span>
-                  <span className="font-pixel text-base text-[#F2F4F8] transition-transform duration-300 group-hover:translate-x-1.5 sm:text-2xl">
-                    <ScrambleText text={tab.label.toUpperCase()} />
+                  <span className="font-display text-lg font-medium text-white transition-transform duration-300 group-hover:translate-x-2 sm:text-2xl">
+                    {tab.label}
                   </span>
-                  <span className="hidden text-xs text-[#5D6577] lg:inline">
-                    — {tab.title}
-                  </span>
+                  <span className="hidden text-xs text-white/35 md:inline">{tab.title}</span>
                 </div>
-                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] uppercase tracking-[0.14em] text-[#5D6577] transition-colors group-hover:text-[#E2E5EC]">
+                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/40 transition-colors group-hover:text-white">
                   Inspect
-                  <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </span>
               </button>
             ))}
           </div>
 
-          {/* Pointer-following floating preview plate (desktop only) */}
           <AnimatePresence>
             {hoveredIdx !== null && (
               <motion.div
@@ -190,14 +167,10 @@ export function EditorialGallery() {
                 exit={{ opacity: 0, scale: 0.92 }}
                 transition={{ duration: 0.18 }}
                 style={{ x: thumbX, y: thumbY }}
-                className="pointer-events-none absolute left-0 top-0 z-20 hidden w-[320px] border border-[#32394A] bg-[#060709] p-1 shadow-[0_24px_64px_rgba(0,0,0,0.8)] lg:block"
+                className="pointer-events-none absolute left-0 top-0 z-20 hidden w-[300px] border border-white/25 bg-[#050507] p-1 shadow-[0_30px_80px_rgba(0,0,0,0.88)] lg:block"
               >
                 <div className="aspect-[1475/950] w-full overflow-hidden">
-                  <img
-                    src={APP_TABS[hoveredIdx].image}
-                    alt=""
-                    className="h-full w-full object-contain"
-                  />
+                  <img src={APP_TABS[hoveredIdx].image} alt="" className="h-full w-full object-contain" />
                 </div>
               </motion.div>
             )}
@@ -205,7 +178,7 @@ export function EditorialGallery() {
         </div>
       </div>
 
-      {/* Crisp Fullscreen Lightbox */}
+      {/* Fullscreen Lightbox */}
       <AnimatePresence>
         {activeTab && lightboxIdx !== null && (
           <motion.div
@@ -213,39 +186,31 @@ export function EditorialGallery() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setLightboxIdx(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#040507]/94 p-4 backdrop-blur-md sm:p-8"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#030305]/95 p-4 backdrop-blur-xl sm:p-10"
             role="dialog"
             aria-modal="true"
-            aria-label={`${activeTab.label} full screen screenshot`}
+            aria-label={`${activeTab.label} full screen`}
           >
             <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 12 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0, y: 10 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              transition={{ duration: 0.24 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-6xl overflow-hidden border border-[#32394A] bg-[#060709] shadow-[0_32px_100px_rgba(0,0,0,0.9)]"
+              className="w-full max-w-6xl border border-white/20 bg-[#050507]"
             >
-              <div className="flex items-center justify-between border-b border-[#1E232E] px-4 py-3 sm:px-6">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono-tech text-xs text-[#5D6577]">
-                    [{String(lightboxIdx + 1).padStart(2, '0')}/{String(APP_TABS.length).padStart(2, '0')}]
-                  </span>
-                  <span className="font-pixel text-sm text-[#F2F4F8]">
-                    {activeTab.label.toUpperCase()}
-                  </span>
-                  <span className="hidden text-xs text-[#9CA4B5] sm:inline">
-                    — {activeTab.title}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
+              <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3">
+                <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-white/80">
+                  0{lightboxIdx + 1} / {activeTab.label}
+                </span>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     aria-label="Previous screenshot"
                     onClick={() =>
                       setLightboxIdx((lightboxIdx - 1 + APP_TABS.length) % APP_TABS.length)
                     }
-                    className="flex h-8 w-8 items-center justify-center border border-[#32394A] bg-[#12151C] text-[#9CA4B5] hover:text-[#F2F4F8]"
+                    className="flex h-8 w-8 items-center justify-center border border-white/20 text-white/70 hover:text-white"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -253,7 +218,7 @@ export function EditorialGallery() {
                     type="button"
                     aria-label="Next screenshot"
                     onClick={() => setLightboxIdx((lightboxIdx + 1) % APP_TABS.length)}
-                    className="flex h-8 w-8 items-center justify-center border border-[#32394A] bg-[#12151C] text-[#9CA4B5] hover:text-[#F2F4F8]"
+                    className="flex h-8 w-8 items-center justify-center border border-white/20 text-white/70 hover:text-white"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -261,18 +226,14 @@ export function EditorialGallery() {
                     type="button"
                     aria-label="Close lightbox"
                     onClick={() => setLightboxIdx(null)}
-                    className="ml-1 flex h-8 w-8 items-center justify-center bg-[#E2E5EC] text-[#060709] hover:bg-[#F2F4F8]"
+                    className="flex h-8 w-8 items-center justify-center bg-white text-[#050507]"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
               </div>
-              <div className="aspect-[1475/950] max-h-[82vh] w-full bg-[#060709]">
-                <img
-                  src={activeTab.image}
-                  alt={activeTab.title}
-                  className="h-full w-full object-contain"
-                />
+              <div className="aspect-[1475/950] max-h-[82vh] w-full bg-[#050507]">
+                <img src={activeTab.image} alt={activeTab.title} className="h-full w-full object-contain" />
               </div>
             </motion.div>
           </motion.div>

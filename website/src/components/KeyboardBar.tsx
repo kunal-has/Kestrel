@@ -2,23 +2,19 @@ import { useEffect } from 'react';
 
 const SHORTCUTS = [
   { key: 'H', label: 'HOME', target: 'top' },
-  { key: 'T', label: 'TOUR', target: 'showcase' },
+  { key: 'O', label: 'ORBIT', target: 'orbit' },
+  { key: 'M', label: 'RAM', target: 'metrics' },
   { key: 'G', label: 'SCREENS', target: 'gallery' },
-  { key: 'F', label: 'RAM', target: 'footprint' },
   { key: 'L', label: 'RGB', target: 'lighting' },
-  { key: 'C', label: 'LAPTOPS', target: 'compatibility' },
-  { key: 'S', label: 'SETUP', target: 'setup' },
+  { key: 'D', label: 'DOWNLOAD', target: 'download' },
 ];
 
-/** Bottom-docked terminal keyboard strip inspired directly by Photo 3. */
 export function KeyboardBar() {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
-        return;
-      }
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       const hit = SHORTCUTS.find((s) => s.key.toLowerCase() === e.key.toLowerCase());
       if (hit) {
         e.preventDefault();
@@ -31,12 +27,12 @@ export function KeyboardBar() {
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-30 hidden border-t border-[#1E232E] bg-[#060709]/92 backdrop-blur-xl lg:block"
-      aria-label="Keyboard navigation shortcuts"
+      className="fixed bottom-0 left-0 right-0 z-30 hidden border-t border-white/[0.06] bg-[#050507]/88 backdrop-blur-xl lg:block"
+      aria-label="Keyboard shortcuts"
     >
-      <div className="mx-auto flex h-10 max-w-[1380px] items-center justify-between border-x border-[#1E232E] px-6 font-mono-tech text-[10px] tracking-[0.14em]">
-        <span className="text-[#5D6577]">^ NAVIGATE WITH KEYBOARD</span>
-        <div className="flex items-center gap-1">
+      <div className="mx-auto flex h-9 max-w-[1380px] items-center justify-between px-12 font-mono-tech text-[9.5px] uppercase tracking-[0.2em] text-white/35">
+        <span>Keyboard nav</span>
+        <div className="flex items-center gap-5">
           {SHORTCUTS.map((s) => (
             <button
               key={s.key}
@@ -44,14 +40,14 @@ export function KeyboardBar() {
               onClick={() =>
                 document.getElementById(s.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-              className="group inline-flex items-center gap-1.5 px-2.5 py-1 text-[#9CA4B5] transition-colors hover:bg-[#181C25] hover:text-[#F2F4F8]"
+              className="transition-colors hover:text-white"
             >
-              <span className="text-[#E2E5EC]">^{s.key}</span>
-              <span>{s.label}</span>
+              <span className="mr-1.5 text-white/80">^{s.key}</span>
+              {s.label}
             </button>
           ))}
         </div>
-        <span className="text-[#34D374]">10–15 MB · v0.1.1</span>
+        <span>10–15 MB · v0.1.1</span>
       </div>
     </div>
   );

@@ -1,35 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --bg-void: #060709;
-  --bg-shell: #0a0c10;
-  --bg-inset: #101218;
-  --bg-card: #12151c;
-  --bg-card-alt: #181c25;
-  --bg-elevated: #212633;
-
-  --surface-light: #e2e5ec;
-  --surface-light-hover: #f2f4f8;
-  --text-on-light: #060709;
-
-  --rule: #1e232e;
-  --rule-strong: #32394a;
-
-  --text-primary: #f2f4f8;
-  --text-secondary: #9ca4b5;
-  --text-muted: #5d6577;
-
-  --accent-quiet: #5294ff;
-  --accent-perf: #f25757;
-  --accent-custom: #f5a828;
-  --accent-ok: #34d374;
-  --accent-cyan: #38d9f0;
+  --void: #050507;
+  --surface: #0b0c10;
+  --surface-elevated: #111318;
+  --ink: #f5f6f8;
+  --ink-muted: #8b909d;
+  --ink-dim: #4c515c;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.22);
 }
 
 @layer base {
   html {
-    background-color: var(--bg-void);
-    color: var(--text-primary);
+    background-color: var(--void);
+    color: var(--ink);
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     scroll-behavior: auto;
     color-scheme: dark;
@@ -39,13 +24,7 @@
     margin: 0;
     min-height: 100vh;
     overflow-x: clip;
-    background-color: var(--bg-void);
-    /* Crisp Nat-Geo inspired diagonal halftone micro-texture */
-    background-image:
-      radial-gradient(rgba(226, 229, 236, 0.045) 0.9px, transparent 0.9px),
-      radial-gradient(rgba(226, 229, 236, 0.028) 0.9px, transparent 0.9px);
-    background-size: 20px 20px;
-    background-position: 0 0, 10px 10px;
+    background-color: var(--void);
   }
 
   h1,
@@ -53,12 +32,7 @@
   h3,
   .font-display {
     font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
-    letter-spacing: -0.03em;
-  }
-
-  .font-pixel {
-    font-family: 'Silkscreen', 'JetBrains Mono', monospace;
-    letter-spacing: 0.02em;
+    letter-spacing: -0.02em;
   }
 
   .font-mono-tech {
@@ -67,25 +41,25 @@
   }
 
   :focus-visible {
-    outline: 1.5px solid var(--surface-light);
-    outline-offset: 2px;
+    outline: 1.5px solid #ffffff;
+    outline-offset: 3px;
   }
 }
 
-/* Precision hairline editorial grid panel */
-.editorial-frame {
-  position: relative;
-  border: 1px solid var(--rule);
-  background: rgba(10, 12, 16, 0.86);
+/* Luxury frosted matte hairline surface */
+.glass-surface {
+  background: rgba(14, 15, 20, 0.65);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(16px);
 }
 
-/* Subtle mouse-tracking rim glow on interactive cards (zero ring/dot cursor) */
+/* Minimal ambient rim spotlight following pointer (no custom cursor ring/dot) */
 .spotlight-card {
   position: relative;
-  background: rgba(14, 17, 23, 0.92);
-  border: 1px solid var(--rule);
+  background: var(--surface);
+  border: 1px solid var(--line);
   overflow: hidden;
-  transition: border-color 0.25s ease, background-color 0.25s ease;
+  transition: border-color 0.35s ease, background-color 0.35s ease;
 }
 
 .spotlight-card::before {
@@ -93,12 +67,12 @@
   position: absolute;
   inset: 0;
   background: radial-gradient(
-    420px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(226, 229, 236, 0.065),
+    460px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.055),
     transparent 45%
   );
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.35s ease;
   pointer-events: none;
   z-index: 1;
 }
@@ -109,9 +83,9 @@
   inset: 0;
   padding: 1px;
   background: radial-gradient(
-    280px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(226, 229, 236, 0.36),
-    transparent 58%
+    300px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.32),
+    transparent 60%
   );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -119,7 +93,7 @@
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.35s ease;
   pointer-events: none;
   z-index: 2;
 }
@@ -134,21 +108,22 @@
   z-index: 3;
 }
 
-/* Halftone divider band inspired by editorial dark magazines */
-.halftone-band {
-  background-image: radial-gradient(rgba(226, 229, 236, 0.14) 1px, transparent 1px);
-  background-size: 8px 8px;
+/* Subtle matte film vignette */
+.hero-vignette {
+  background: radial-gradient(ellipse 68% 62% at 50% 50%, transparent 0%, rgba(5, 5, 7, 0.72) 72%, #050507 100%);
 }
 
-/* Subtle matte scrollbar */
 ::-webkit-scrollbar {
-  width: 5px;
+  width: 4px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--bg-void);
+  background: var(--void);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--rule-strong);
+  background: rgba(255, 255, 255, 0.16);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
 }
 
 @media (prefers-reduced-motion: reduce) {
