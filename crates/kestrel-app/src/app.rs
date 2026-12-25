@@ -52,8 +52,8 @@ pub struct KestrelApp {
     backend: BackendClient,
     tray: Option<TrayHandle>,
     tray_built_for_ready: bool,
-    startup_trimmed: bool,
-    ready_at: Option<Instant>,
+    last_trim_at: Instant,
+    pending_trim_at: Option<Instant>,
     active_tab: NavTab,
     tab_switched_at: Instant,
     visible: bool,
@@ -78,8 +78,8 @@ impl KestrelApp {
             backend,
             tray,
             tray_built_for_ready: false,
-            startup_trimmed: false,
-            ready_at: None,
+            last_trim_at: Instant::now(),
+            pending_trim_at: Some(Instant::now() + Duration::from_secs(4)),
             active_tab: NavTab::Overview,
             tab_switched_at: Instant::now(),
             visible,
@@ -94,6 +94,7 @@ impl KestrelApp {
         if self.active_tab != tab {
             self.active_tab = tab;
             self.tab_switched_at = Instant::now();
+            self.pending_trim_at = Some(Instant::now() + Duration::from_secs(3));
         }
     }
 
@@ -104,9 +105,12 @@ impl KestrelApp {
         if visible {
             ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(ViewportCommand::Focus);
+            self.pending_trim_at = Some(Instant::now() + Duration::from_secs(3));
             ctx.request_repaint();
         } else {
             system::trim_working_set();
+            self.last_trim_at = Instant::now();
+            self.pending_trim_at = Some(Instant::now() + Duration::from_millis(1200));
         }
     }
 
@@ -137,7 +141,7 @@ impl KestrelApp {
 
         if self.backend.ready && !self.tray_built_for_ready {
             self.tray_built_for_ready = true;
-            self.ready_at = Some(Instant::now());
+            self.pending_trim_at = Some(Instant::now() + Duration::from_secs(3));
             let show_light =
                 self.backend.report.device.lighting_tier != KeyboardLightTier::Unavailable;
             if let Ok(t) = TrayHandle::build(
@@ -152,14 +156,15 @@ impl KestrelApp {
             }
         }
 
-        // Trim cold probe/startup pages once 2.5s after initial hardware probe settles.
-        if !self.startup_trimmed {
-            if let Some(t) = self.ready_at {
-                if t.elapsed() >= Duration::from_millis(2500) {
-                    self.startup_trimmed = true;
-                    system::trim_working_set();
-                }
-            }
+        // Trim cold DX12 / WMI / font-init working-set pages once settled (and every 30s when calm)
+        // so resident Task Manager RAM stays ultra-lean (~15–25 MB active, ~10–18 MB in tray).
+        let now_trim = Instant::now();
+        let should_trim = self.pending_trim_at.is_some_and(|due| now_trim >= due)
+            || now_trim.duration_since(self.last_trim_at) >= Duration::from_secs(30);
+        if should_trim {
+            self.pending_trim_at = None;
+            self.last_trim_at = now_trim;
+            system::trim_working_set();
         }
 
         let actions = self

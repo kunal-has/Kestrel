@@ -4,12 +4,12 @@
 
 **Ultra-Light, Universal Hardware Control Center for All Lenovo Laptops**
 
-*Pure Native Rust · Sculpted Matte Bento UI · ~44 MB RAM · Zero Telemetry · Zero Bloat*
+*Pure Native Rust · Sculpted Matte Bento UI · ~15–25 MB RAM · Zero Telemetry · Zero Bloat*
 
 [![Release](https://img.shields.io/github/v/release/kunal-has/Kestrel?style=flat-square&color=E2E5EC&labelColor=191D26)](https://github.com/kunal-has/Kestrel/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-191D26?style=flat-square)](https://github.com/kunal-has/Kestrel/releases/latest)
 [![Built With](https://img.shields.io/badge/Built%20With-Pure%20Rust%20%2B%20DX12-191D26?style=flat-square)](https://www.rust-lang.org/)
-[![RAM Usage](https://img.shields.io/badge/RAM-~44%20MB%20Active%20%7C%20~20%20MB%20Tray-34D374?style=flat-square&labelColor=191D26)](#-pc-resource-usage-ram-cpu--gpu)
+[![RAM Usage](https://img.shields.io/badge/RAM-15--25%20MB%20Active%20%7C%2015--18%20MB%20Idle-34D374?style=flat-square&labelColor=191D26)](#-pc-resource-usage-ram-cpu--gpu)
 [![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-191D26?style=flat-square)](Cargo.toml)
 
 [**Download Kestrel v0.1.1 Setup (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Portable Binary**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Report an Issue**](https://github.com/kunal-has/Kestrel/issues)
@@ -62,11 +62,11 @@ Measured live on a **Lenovo LOQ (16-thread CPU, RTX dGPU, Windows 11 x64)**:
 
 | State / Workload | Working Set RAM (Task Manager) | CPU Usage | Discrete GPU (`dGPU`) | Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| **Hidden in System Tray (Idle / Static / Hardware Native)** | **~15 – 25 MB** | **< 0.3%** | **Asleep (`D3cold`)** | Automatic Win32 `SetProcessWorkingSetSize` trim; UI repaints paused (`0 Hz`). |
-| **Window Open — Mission Control (Live 1s Telemetry)** | **~43.8 MB** | **~1.0 – 1.6%** | **Asleep (`D3cold`)** | DX12 `LowPower` forces iGPU; zero NVML wake-ups while dGPU sleeps. |
-| **Lighting Studio — Static / Idle Reactive / Thermal** | **~44 – 55 MB** | **~0.5 – 1.2%** | **Asleep (`D3cold`)** | Compositor sleeps automatically when visually static; wakes in `< 0.5 ms` on keypress. |
-| **Lighting Studio — Active Wave / Music FFT / Screen Sync** | **~48 – 68 MB** | **~1.5 – 3.5%** | **Asleep (`D3cold`)** | Drift-free **60 Hz** deadline-paced USB HID + preview (`Auto-Pace` scales 15–60 Hz automatically). |
-| **Hardware Native Lighting Mode** | **~15 – 44 MB** | **0.0% (Lighting)** | **Asleep (`D3cold`)** | Sends one ITE firmware HID packet and puts the lighting compositor completely to sleep. |
+| **Hidden in System Tray (Idle / Static / Hardware Native)** | **15 – 18 MB** | **< 0.3%** | **Asleep (`D3cold`)** | Automatic Win32 `SetProcessWorkingSetSize` trim after DXGI releases swapchain; UI repaints paused (`0 Hz`). |
+| **Window Open — Mission Control (Live 1s Telemetry)** | **15 – 25 MB** *(22.4 MB measured)* | **~0.8 – 1.5%** | **Asleep (`D3cold`)** | Settled working-set trimming + DX12 `LowPower` iGPU; zero NVML wake-ups while dGPU sleeps. |
+| **Lighting Studio — Static / Idle Reactive / Thermal** | **18 – 26 MB** | **~0.5 – 1.2%** | **Asleep (`D3cold`)** | Compositor sleeps automatically when visually static; wakes in `< 0.5 ms` on keypress. |
+| **Lighting Studio — Active 60 Hz Wave / Music / Screen Sync** | **25 – 45 MB** | **~1.5 – 3.5%** | **Asleep (`D3cold`)** | Drift-free **60 Hz** deadline-paced USB HID + preview (`Auto-Pace` scales 15–60 Hz automatically). |
+| **Hardware Native Lighting Mode** | **15 – 20 MB** | **0.0% (Lighting)** | **Asleep (`D3cold`)** | Sends one ITE firmware HID packet and puts the lighting compositor completely to sleep. |
 
 ### Binary & Installer Footprint
 - **Windows Setup Installer (`Kestrel-0.1.1-Setup.exe`)**: **`5.92 MB`** (LZMA2 compressed, Start Menu & optional Desktop shortcuts, clean uninstall, automatic upgrade-in-place).
