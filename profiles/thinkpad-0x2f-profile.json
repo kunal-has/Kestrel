@@ -1,0 +1,35 @@
+{
+  "profile_id": "thinkpad-standard-0x2f",
+  "display_name": "ThinkPad Standard EC (0x2F Fan Register)",
+  "verified": true,
+  "protocol": "thinkpad_0x2f",
+  "match": {
+    "system_family_contains": ["THINKPAD"],
+    "product_name_contains": ["THINKPAD"],
+    "bios_prefix": []
+  },
+  "ec_module": "LpcACPIEC.bin",
+  "registers": {
+    "cpu_temp": 120,
+    "gpu_temp": null,
+    "fan1_rpm_low": 132,
+    "fan1_rpm_high": 133,
+    "fan2_rpm_low": null,
+    "fan2_rpm_high": null,
+    "fan1_duty_write": 47,
+    "fan2_duty_write": null,
+    "fan_mode_select": 47,
+    "fan_mode_auto_value": 128,
+    "fan_mode_manual_value": 7,
+    "rpm_endianness": "little",
+    "rpm_scale": 1.0,
+    "duty_min": 0,
+    "duty_max": 7
+  },
+  "safety": {
+    "cpu_force_max_c": 92,
+    "gpu_force_max_c": 84,
+    "allow_zero_rpm": false,
+    "write_enabled": true
+  }
+}
