@@ -11,7 +11,7 @@ export function ResourceSection() {
         <div className="mb-12 grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
           <div>
             <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#34D374]">
-              Measured Resource Footprint
+              {'[/>]'} 03 / Measured Resource Footprint
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-[#F2F4F8] sm:text-5xl">
               Up to 40× lighter than bloated suites.

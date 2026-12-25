@@ -24,7 +24,7 @@ export function CompatibilityMatrix() {
         <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#5294FF]">
-              Universal Hardware Probing
+              {'[/>]'} 06 / Universal Hardware Probing
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-[#F2F4F8] sm:text-5xl">
               Built for every Lenovo lineup.

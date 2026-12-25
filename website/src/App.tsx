@@ -6,6 +6,7 @@ import { ScrollProgress } from './components/ScrollProgress';
 import { Hero } from './components/Hero';
 import { SeriesMarquee } from './components/SeriesMarquee';
 import { AppShowcase } from './components/AppShowcase';
+import { EditorialGallery } from './components/EditorialGallery';
 import { ResourceSection } from './components/ResourceSection';
 import { LightingLab } from './components/LightingLab';
 import { FanCurveDemo } from './components/FanCurveDemo';
@@ -13,6 +14,7 @@ import { SetupGuide } from './components/SetupGuide';
 import { CompatibilityMatrix } from './components/CompatibilityMatrix';
 import { ArchitectureFlow } from './components/ArchitectureFlow';
 import { DownloadFooter } from './components/DownloadFooter';
+import { KeyboardBar } from './components/KeyboardBar';
 
 export function App() {
   useEffect(() => {
@@ -47,6 +49,7 @@ export function App() {
           <Hero />
           <SeriesMarquee />
           <AppShowcase />
+          <EditorialGallery />
           <ResourceSection />
           <LightingLab />
           <FanCurveDemo />
@@ -55,6 +58,7 @@ export function App() {
           <ArchitectureFlow />
         </main>
         <DownloadFooter />
+        <KeyboardBar />
       </div>
     </MotionConfig>
   );

@@ -69,7 +69,7 @@ export function LightingLab() {
         <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#38D9F0]">
-              Interactive Lighting Lab
+              {'[/>]'} 04 / Interactive Lighting Lab
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-[#F2F4F8] sm:text-5xl">
               Hover the keys. Test the engine.

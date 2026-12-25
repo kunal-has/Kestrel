@@ -49,7 +49,7 @@ export function FanCurveDemo() {
         <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:items-center">
           <div>
             <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#F5A828]">
-              Hardware-Safe Fan Control
+              {'[/>]'} 05 / Hardware-Safe Fan Control
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-[#F2F4F8] sm:text-4xl">
               Discrete 10-step curves that respect firmware.

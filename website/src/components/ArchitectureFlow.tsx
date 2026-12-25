@@ -34,7 +34,7 @@ export function ArchitectureFlow() {
       <div className="mx-auto max-w-6xl">
         <div className="mb-10 max-w-xl">
           <p className="font-mono-tech text-xs uppercase tracking-[0.2em] text-[#646C7E]">
-            Architecture
+            {'[/>]'} 07 / Architecture
           </p>
           <h2 className="mt-3 font-display text-3xl font-bold text-[#F2F4F8] sm:text-4xl">
             Clean native stack from pixel to EC.
