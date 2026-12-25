@@ -17,7 +17,7 @@ export function DownloadFooter() {
           <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-[#34D374]/30 bg-[#34D374]/10 px-3 py-1 font-mono-tech text-xs text-[#34D374]">
-                100% Standalone · Zero Runtimes Needed
+                Lenovo Vantage Alternative · 100% Standalone
               </span>
               <h2 className="mt-4 font-display text-3xl font-bold text-[#F2F4F8] sm:text-5xl">
                 Download Kestrel v0.1.1

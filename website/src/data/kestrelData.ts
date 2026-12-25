@@ -338,6 +338,7 @@ export const SETUP_STEPS = [
 ];
 
 export const MARQUEE_ITEMS = [
+  'VANTAGE ALTERNATIVE',
   'LEGION',
   'LOQ',
   'IDEAPAD GAMING',

@@ -34,11 +34,11 @@ export function Hero() {
           className="mb-6 inline-flex items-center gap-2.5 rounded-full border border-[#2E3444] bg-[#191D26]/90 px-4 py-1.5 text-xs font-mono-tech text-[#9CA4B5]"
         >
           <span className="h-2 w-2 rounded-full bg-[#34D374]" aria-hidden="true" />
-          <span className="text-[#F2F4F8]">v0.1.1 LIVE</span>
+          <span className="text-[#F2F4F8]">LENOVO VANTAGE ALTERNATIVE</span>
           <span className="text-[#475066]">·</span>
-          <span>10–15 MB IDLE RAM</span>
+          <span>v0.1.1</span>
           <span className="hidden text-[#475066] sm:inline">·</span>
-          <span className="hidden sm:inline">ALL LENOVO LAPTOPS</span>
+          <span className="hidden sm:inline">10–15 MB IDLE RAM</span>
         </motion.div>
 
         <h1 className="font-display text-4xl font-bold leading-[1.03] tracking-tight text-[#F2F4F8] sm:text-6xl lg:text-7xl">
