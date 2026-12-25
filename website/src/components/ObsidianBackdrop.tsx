@@ -15,9 +15,9 @@ export function ObsidianBackdrop() {
           className="h-full w-full"
           style={{
             background:
-              'radial-gradient(38% 34% at 34% 18%, rgba(168,172,180,0.22) 0%, rgba(72,74,80,0.09) 48%, transparent 78%), ' +
-              'radial-gradient(42% 38% at 62% 68%, rgba(154,158,166,0.19) 0%, rgba(58,60,66,0.08) 50%, transparent 80%), ' +
-              'radial-gradient(34% 48% at 14% 72%, rgba(132,136,144,0.12) 0%, transparent 76%)',
+              'radial-gradient(38% 34% at 34% 18%, rgba(186,190,198,0.28) 0%, rgba(82,84,92,0.12) 48%, transparent 78%), ' +
+              'radial-gradient(42% 38% at 62% 68%, rgba(172,176,184,0.24) 0%, rgba(68,70,78,0.1) 50%, transparent 80%), ' +
+              'radial-gradient(34% 48% at 14% 72%, rgba(148,152,160,0.15) 0%, transparent 76%)',
             filter: 'blur(64px)',
           }}
         />
