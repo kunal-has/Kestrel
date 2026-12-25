@@ -13,9 +13,28 @@
 [![Author](https://img.shields.io/badge/Made%20By-Kunal-E2E5EC?style=flat-square&labelColor=191D26)](https://github.com/kunal-has)
 [![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-191D26?style=flat-square)](Cargo.toml)
 
-[**Download Kestrel v0.1.1 Setup (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Portable Binary (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Report an Issue**](https://github.com/kunal-has/Kestrel/issues)
+[**Download Kestrel v0.1.1 Setup (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Portable Binary (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Live Website**](https://kunal-has.github.io/Kestrel/) · [**Report an Issue**](https://github.com/kunal-has/Kestrel/issues)
 
 </div>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="website/public/screenshots/overview.png" alt="Kestrel Mission Control Overview" width="49%" />
+  <img src="website/public/screenshots/thermal.png" alt="Kestrel Thermal and 10-Point Fan Curve" width="49%" />
+</p>
+<p align="center">
+  <img src="website/public/screenshots/lighting.png" alt="Kestrel 60 Hz Lighting Studio" width="49%" />
+  <img src="website/public/screenshots/power.png" alt="Kestrel Power and Battery Diagnostics" width="49%" />
+</p>
+<p align="center">
+  <img src="website/public/screenshots/hardware.png" alt="Kestrel Hardware, Display and Software Update" width="49%" />
+  <img src="website/public/screenshots/diagnostics.png" alt="Kestrel Live Sensor Probes and Diagnostics" width="49%" />
+</p>
+
+> Explore the interactive product site with live demos at **[kunal-has.github.io/Kestrel](https://kunal-has.github.io/Kestrel/)**.
 
 ---
 

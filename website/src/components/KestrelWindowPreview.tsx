@@ -22,13 +22,13 @@ export function KestrelWindowPreview({ tabId, image, alt, accent }: KestrelWindo
 
   if (!imgFailed) {
     return (
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[14px] bg-[#0D0F13]">
+      <div className="relative aspect-[1475/950] w-full overflow-hidden rounded-[14px] bg-[#0D0F13]">
         <img
           src={image}
           alt={alt}
           loading={tabId === 'overview' ? 'eager' : 'lazy'}
           onError={() => setImgFailed(true)}
-          className="h-full w-full object-cover object-top"
+          className="h-full w-full object-contain"
         />
       </div>
     );
