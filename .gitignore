@@ -1,5 +1,7 @@
 /target/
 /dist/
+/website/node_modules/
+/website/dist/
 Kestrel.exe
 Kestrel.prev*.exe
 *.pdb

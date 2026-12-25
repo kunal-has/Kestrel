@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+:root {
+  --bg-shell: #0d0f13;
+  --bg-inset: #12151c;
+  --bg-rail: #171a22;
+  --bg-card: #191d26;
+  --bg-card-alt: #1f242f;
+  --bg-elevated: #262c38;
+  --bg-hover: #2f3645;
+
+  --surface-light: #e2e5ec;
+  --surface-light-hover: #eef0f6;
+  --text-on-light: #101218;
+
+  --border-shell: #282d3a;
+  --border-hairline: #232834;
+  --border-pill: #2e3444;
+  --border-strong: #475066;
+
+  --text-primary: #f2f4f8;
+  --text-secondary: #9ca4b5;
+  --text-muted: #646c7e;
+
+  --accent-quiet: #5294ff;
+  --accent-balanced: #dcdfe6;
+  --accent-perf: #f25757;
+  --accent-custom: #f5a828;
+  --accent-ok: #34d374;
+  --accent-cyan: #38d9f0;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-shell);
+    color: var(--text-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    scroll-behavior: auto;
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: clip;
+    background-color: var(--bg-shell);
+    background-image:
+      radial-gradient(64rem 34rem at 50% -10%, rgba(226, 229, 236, 0.045), transparent 65%),
+      radial-gradient(rgba(226, 229, 236, 0.032) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.025em;
+  }
+
+  .font-mono-tech {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--surface-light);
+    outline-offset: 2px;
+  }
+}
+
+/* Mouse-tracking obsidian rim glow on Bento cards (CSS vars updated directly — zero React re-renders) */
+.spotlight-card {
+  position: relative;
+  background: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(226, 229, 236, 0.075),
+    transparent 45%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.spotlight-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    280px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(226, 229, 236, 0.38),
+    transparent 55%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.spotlight-card:hover::before,
+.spotlight-card:hover::after {
+  opacity: 1;
+}
+
+.spotlight-card > * {
+  position: relative;
+  z-index: 3;
+}
+
+/* Subtle metallic sheen border for the primary app window frame */
+.app-frame {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-shell);
+  box-shadow:
+    0 32px 90px -24px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(226, 229, 236, 0.04);
+}
+
+/* Hairline matte scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-shell);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-pill);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* Subtle CSS grain overlay (GPU-free static pattern) */
+.matte-grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.025) 0.5px, transparent 0.5px);
+  background-size: 4px 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .spotlight-card::before,
+  .spotlight-card::after {
+    transition: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Lenis smooth scroll base */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: clip;
+}
