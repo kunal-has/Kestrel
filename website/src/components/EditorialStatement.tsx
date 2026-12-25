@@ -1,45 +1,64 @@
-import { motion } from 'framer-motion';
+import { useRef } from 'react';
+import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion';
 
-/** Quiet, confident positioning band placed between Hero and OrbitalShowcase. */
+const LINE = 'The best Lenovo Vantage alternative you can find.';
+
+function Word({
+  word,
+  progress,
+  range,
+}: {
+  word: string;
+  progress: MotionValue<number>;
+  range: [number, number];
+}) {
+  const opacity = useTransform(progress, range, [0.18, 1]);
+  const y = useTransform(progress, range, [6, 0]);
+  return (
+    <motion.span style={{ opacity, y }} className="inline-block mr-[0.26em] will-change-transform">
+      {word}
+    </motion.span>
+  );
+}
+
 export function EditorialStatement() {
+  const ref = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ['start 0.85', 'center 0.45'],
+  });
+
+  const words = LINE.split(' ');
+
   return (
     <section
-      aria-label="Why Kestrel"
-      className="relative border-t border-white/[0.06] bg-[#050507] px-6 py-24 lg:px-12 lg:py-32"
+      ref={ref}
+      aria-label="Positioning"
+      className="relative border-t border-white/[0.06] bg-[#050507] px-6 py-28 lg:px-10 lg:py-40"
     >
-      <div className="mx-auto max-w-[1060px] text-center">
+      <div className="mx-auto max-w-[1040px] text-center">
+        <h2 className="font-display text-3xl font-medium leading-[1.18] tracking-tight text-white sm:text-5xl lg:text-[4rem]">
+          {words.map((word, i) => {
+            const start = i / words.length;
+            const end = start + 1 / words.length;
+            return <Word key={`${word}-${i}`} word={word} progress={scrollYProgress} range={[start, end]} />;
+          })}
+        </h2>
+
         <motion.p
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.4 }}
-          transition={{ duration: 0.55 }}
-          className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/40"
+          viewport={{ once: true, amount: 0.5 }}
+          transition={{ duration: 0.65, delay: 0.1 }}
+          className="mx-auto mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-mono-tech text-[11px] uppercase tracking-[0.22em] text-white/45"
         >
-          Why Switch
-        </motion.p>
-        <motion.h2
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.4 }}
-          transition={{ duration: 0.7, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-5 font-display text-3xl font-medium leading-[1.18] tracking-tight text-white sm:text-5xl lg:text-[3.4rem]"
-        >
-          The best Lenovo Vantage alternative{' '}
-          <span className="text-white/40">you can find.</span>
-        </motion.h2>
-        <motion.p
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.4 }}
-          transition={{ duration: 0.7, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="mx-auto mt-6 max-w-2xl text-[14px] leading-[1.75] text-white/55 sm:text-[15px]"
-        >
-          No 500 MB browser wrapper. No background telemetry services. No constant GPU wake-ups.
-          Kestrel talks straight to your Lenovo’s ACPI WMI, EnergyDrv, ThinkPad BIOS, and USB HID
-          controller — giving you custom 10-step fan curves, 60 Hz RGB with Music FFT &amp; Screen
-          Sync, battery charge limits, instant AC/Battery automation, refresh-rate switching, and
-          conflict cleanup in a single <strong className="font-medium text-white">12 MB</strong>{' '}
-          executable that idles at <strong className="font-medium text-white">10–15 MB RAM</strong>.
+          <span>10–15 MB RAM</span>
+          <span className="text-white/20">·</span>
+          <span>Pure Rust</span>
+          <span className="text-white/20">·</span>
+          <span>Zero Telemetry</span>
+          <span className="text-white/20">·</span>
+          <span>No Browser Bloat</span>
         </motion.p>
       </div>
     </section>

@@ -1,22 +1,25 @@
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useSpring,
+} from 'framer-motion';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { APP_TABS } from '../data/kestrelData';
 
-/**
- * Orbital App Stage inspired directly by the InSpace / Mars UI reference:
- * Pure monochrome void, thin sweeping orbital arc progress ring wrapping
- * the active Kestrel screenshot, flanking prev/next numbers, and crisp
- * matte Info sidebar with signature chalk-white square action button.
- */
 export function OrbitalShowcase() {
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const cardRef = useRef<HTMLButtonElement>(null);
+
+  const rx = useMotionValue(0);
+  const ry = useMotionValue(0);
+  const srx = useSpring(rx, { stiffness: 200, damping: 24 });
+  const sry = useSpring(ry, { stiffness: 200, damping: 24 });
 
   const count = APP_TABS.length;
   const active = APP_TABS[index];
-  const prevIdx = (index - 1 + count) % count;
-  const nextIdx = (index + 1) % count;
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -29,6 +32,17 @@ export function OrbitalShowcase() {
     return () => window.removeEventListener('keydown', onKey);
   }, [fullscreen, count]);
 
+  function onTilt(e: React.PointerEvent<HTMLButtonElement>) {
+    if (e.pointerType !== 'mouse' || !cardRef.current) return;
+    const r = cardRef.current.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - 0.5;
+    const py = (e.clientY - r.top) / r.height - 0.5;
+    ry.set(px * 7);
+    rx.set(-py * 7);
+    cardRef.current.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    cardRef.current.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }
+
   const progress = (index + 1) / count;
   const ringR = 268;
   const circumference = 2 * Math.PI * ringR;
@@ -38,178 +52,192 @@ export function OrbitalShowcase() {
       id="orbit"
       className="relative border-t border-white/[0.06] bg-[#050507]"
     >
-      <div className="mx-auto grid max-w-[1440px] lg:grid-cols-[1fr_340px]">
-        {/* Main Orbital Stage */}
+      <div className="mx-auto grid max-w-[1440px] lg:grid-cols-[1fr_320px]">
         <div className="relative flex min-h-[76vh] flex-col justify-between overflow-hidden px-6 py-20 lg:px-12 lg:py-24">
-          {/* Thin ambient orbital arc wrapping the focal app plate */}
+          {/* Animated orbital ring with continuously rotating tracer arc */}
           <svg
             viewBox="0 0 600 600"
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[540px] w-[540px] -translate-x-1/2 -translate-y-1/2 opacity-80 sm:h-[680px] sm:w-[680px]"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 sm:h-[680px] sm:w-[680px]"
           >
-            <circle
-              cx="300"
-              cy="300"
-              r={ringR}
-              fill="none"
-              stroke="rgba(255,255,255,0.06)"
-              strokeWidth="1"
-            />
+            <circle cx="300" cy="300" r={ringR} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
             <motion.circle
               cx="300"
               cy="300"
               r={ringR}
               fill="none"
-              stroke="rgba(255,255,255,0.68)"
+              stroke="rgba(255,255,255,0.65)"
               strokeWidth="1.25"
               strokeDasharray={circumference}
               animate={{ strokeDashoffset: circumference * (1 - progress) }}
-              transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
               transform="rotate(-90 300 300)"
             />
+            <motion.g
+              animate={{ rotate: 360 }}
+              transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
+              style={{ transformOrigin: '300px 300px' }}
+            >
+              <circle cx="300" cy={300 - ringR} r="3.5" fill="#FFFFFF" />
+            </motion.g>
           </svg>
 
-          {/* Header row */}
-          <div className="relative z-10 flex items-baseline justify-between gap-4">
-            <div>
-              <p className="font-mono-tech text-[10px] uppercase tracking-[0.28em] text-white/40">
-                App Screens
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-medium text-white sm:text-5xl">
+          <div className="relative z-10 flex items-center justify-between gap-4">
+            <AnimatePresence mode="wait">
+              <motion.h2
+                key={active.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.32 }}
+                className="font-display text-3xl font-medium text-white sm:text-5xl"
+              >
                 {active.label}
-              </h2>
-            </div>
+              </motion.h2>
+            </AnimatePresence>
 
             <div className="flex items-center gap-2">
-              <button
+              <motion.button
                 type="button"
-                aria-label="Previous module"
-                onClick={() => setIndex(prevIdx)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white/60 transition-colors hover:border-white/70 hover:text-white"
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                aria-label="Previous screen"
+                onClick={() => setIndex((index - 1 + count) % count)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/18 text-white/60 transition-colors hover:border-white hover:text-white"
               >
                 <ChevronLeft className="h-4 w-4 stroke-[1.5]" />
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
-                aria-label="Next module"
-                onClick={() => setIndex(nextIdx)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white/60 transition-colors hover:border-white/70 hover:text-white"
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                aria-label="Next screen"
+                onClick={() => setIndex((index + 1) % count)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/18 text-white/60 transition-colors hover:border-white hover:text-white"
               >
                 <ChevronRight className="h-4 w-4 stroke-[1.5]" />
-              </button>
+              </motion.button>
             </div>
           </div>
 
-          {/* Focal real screenshot plate */}
-          <div className="relative z-10 my-10 flex items-center justify-center">
+          <div className="relative z-10 my-10 flex items-center justify-center" style={{ perspective: 1200 }}>
             <AnimatePresence mode="wait">
               <motion.button
+                ref={cardRef}
                 key={active.id}
                 type="button"
+                onPointerMove={onTilt}
+                onPointerLeave={() => {
+                  rx.set(0);
+                  ry.set(0);
+                }}
                 onClick={() => setFullscreen(true)}
-                initial={{ opacity: 0, scale: 0.94, y: 14 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: -12 }}
-                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="group relative w-full max-w-[780px] overflow-hidden border border-white/15 bg-[#08090C] p-1.5 shadow-[0_40px_110px_rgba(0,0,0,0.9)] transition-colors hover:border-white/40"
+                style={{ rotateX: srx, rotateY: sry, transformStyle: 'preserve-3d' }}
+                initial={{ opacity: 0, scale: 0.93, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, scale: 0.96, filter: 'blur(6px)' }}
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                className="spotlight-card relative w-full max-w-[780px] border border-white/18 bg-[#08090C] p-1.5 shadow-[0_40px_110px_rgba(0,0,0,0.92)]"
               >
                 <div className="aspect-[1475/950] w-full overflow-hidden bg-[#050507]">
                   <img
                     src={active.image}
-                    alt={`${active.label} — ${active.title}`}
-                    className="h-full w-full object-contain transition-transform duration-500 ease-out group-hover:scale-[1.018]"
+                    alt={`${active.label} screenshot`}
+                    className="h-full w-full object-contain"
                   />
                 </div>
               </motion.button>
             </AnimatePresence>
           </div>
 
-          {/* Minimal orbital selector strip */}
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-5" role="tablist" aria-label="Kestrel modules">
-              {APP_TABS.map((t, i) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === index}
-                  onClick={() => setIndex(i)}
-                  className={`font-mono-tech text-[11px] uppercase tracking-[0.16em] transition-colors ${
-                    i === index ? 'text-white' : 'text-white/30 hover:text-white/65'
-                  }`}
-                >
-                  <span className="mr-1.5 text-[10px]">0{i + 1}</span>
-                  {t.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="App tabs">
+              {APP_TABS.map((t, i) => {
+                const isActive = i === index;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setIndex(i)}
+                    className={`relative rounded-full px-3.5 py-1.5 font-mono-tech text-[10px] uppercase tracking-[0.16em] transition-colors ${
+                      isActive ? 'text-[#050507]' : 'text-white/40 hover:text-white'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="orbit-active-tab"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-white"
+                      />
+                    )}
+                    <span className="relative z-10">{t.label}</span>
+                  </button>
+                );
+              })}
             </div>
             <span className="font-mono-tech text-[11px] text-white/45">
-              {String(index + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
+              0{index + 1} / 0{count}
             </span>
           </div>
         </div>
 
-        {/* Right Stark Matte Charcoal Info Sidebar (signature InSpace detail) */}
-        <aside className="relative flex flex-col justify-between border-t border-white/[0.07] bg-[#0D0E12] p-8 lg:border-l lg:border-t-0 lg:p-10">
+        {/* Minimal Matte Info Column */}
+        <aside className="flex flex-col justify-between border-t border-white/[0.07] bg-[#0C0D11] p-8 lg:border-l lg:border-t-0 lg:p-10">
           <div>
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-5">
-              <span className="font-display text-sm font-medium tracking-[0.06em] text-white">
-                Info
-              </span>
-              <span className="font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/40">
-                0{index + 1}
-              </span>
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 font-mono-tech text-[10px] uppercase tracking-[0.22em] text-white/40">
+              <span>Info</span>
+              <span>0{index + 1}</span>
             </div>
-
             <AnimatePresence mode="wait">
               <motion.div
                 key={active.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.35 }}
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.3 }}
                 className="mt-8"
               >
                 <h3 className="font-display text-xl font-medium leading-snug text-white">
                   {active.title}
                 </h3>
-                <p className="mt-4 text-[13px] leading-relaxed text-white/55">
-                  {active.summary}
-                </p>
-
-                <ul className="mt-8 space-y-3 border-t border-white/[0.08] pt-6">
-                  {active.highlights.map((h) => (
-                    <li key={h} className="text-[12px] leading-relaxed text-white/75">
-                      <span className="mr-2 font-mono-tech text-white/35">—</span>
+                <ul className="mt-7 space-y-3 border-t border-white/[0.08] pt-6">
+                  {active.highlights.map((h, i) => (
+                    <motion.li
+                      key={h}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.05 * i, duration: 0.3 }}
+                      className="text-[12.5px] leading-relaxed text-white/65"
+                    >
+                      <span className="mr-2 text-white/30">—</span>
                       {h}
-                    </li>
+                    </motion.li>
                   ))}
                 </ul>
-
-                <p className="mt-8 border-l border-white/25 pl-3.5 text-[11px] leading-relaxed text-white/45">
-                  {active.usageTip}
-                </p>
               </motion.div>
             </AnimatePresence>
           </div>
 
-          <div className="mt-10 flex items-center justify-between pt-6">
-            <span className="font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/40">
-              Expand Capture
+          <div className="mt-10 flex items-center justify-between">
+            <span className="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/40">
+              Full Size
             </span>
-            <button
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.08, rotate: 90 }}
+              whileTap={{ scale: 0.9 }}
               onClick={() => setFullscreen(true)}
-              aria-label={`Expand ${active.label} screenshot`}
-              className="flex h-12 w-12 items-center justify-center bg-white text-[#050507] transition-transform duration-300 hover:scale-105"
+              aria-label={`Expand ${active.label}`}
+              className="flex h-12 w-12 items-center justify-center bg-white text-[#050507]"
             >
               <Plus className="h-5 w-5 stroke-[1.5]" />
-            </button>
+            </motion.button>
           </div>
         </aside>
       </div>
 
-      {/* Fullscreen inspection overlay */}
       <AnimatePresence>
         {fullscreen && (
           <motion.div
@@ -220,24 +248,24 @@ export function OrbitalShowcase() {
             className="fixed inset-0 z-50 flex items-center justify-center bg-[#030305]/95 p-4 backdrop-blur-xl sm:p-10"
             role="dialog"
             aria-modal="true"
-            aria-label={`${active.label} full screen view`}
+            aria-label={active.label}
           >
             <motion.div
-              initial={{ scale: 0.94, opacity: 0 }}
+              initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.25 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 280, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-6xl border border-white/20 bg-[#050507]"
             >
               <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3">
                 <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-white/80">
-                  0{index + 1} / {active.label} — 1475×950
+                  0{index + 1} / {active.label}
                 </span>
                 <button
                   type="button"
                   onClick={() => setFullscreen(false)}
-                  aria-label="Close fullscreen view"
+                  aria-label="Close"
                   className="flex h-8 w-8 items-center justify-center bg-white text-[#050507]"
                 >
                   <X className="h-4 w-4" />
