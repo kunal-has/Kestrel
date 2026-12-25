@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useInView } from 'framer-motion';
 import { LIGHTING_EFFECTS, RGB_THEMES } from '../data/kestrelData';
 
 const KEY_ROWS = [
@@ -18,21 +18,25 @@ interface KeyRipple {
 }
 
 export function LightingLab() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const inView = useInView(sectionRef, { amount: 0.15 });
   const [theme, setTheme] = useState(RGB_THEMES[1]);
   const [effect, setEffect] = useState('Wave');
   const [tick, setTick] = useState(0);
   const [hoveredKey, setHoveredKey] = useState<{ r: number; c: number } | null>(null);
   const [ripple, setRipple] = useState<KeyRipple | null>(null);
 
+  // Only animate when scrolled into view, at calm 8 Hz tick (zero scroll jitter!)
   useEffect(() => {
+    if (!inView) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    if (reduced || (effect === 'Static' && !ripple)) return;
     const id = window.setInterval(() => {
       setTick((t) => t + 1);
-      setRipple((prev) => (prev && Date.now() - prev.startedAt > 900 ? null : prev));
-    }, 65);
+      setRipple((prev) => (prev && Date.now() - prev.startedAt > 850 ? null : prev));
+    }, 125);
     return () => window.clearInterval(id);
-  }, []);
+  }, [inView, effect, ripple]);
 
   function getKeyState(r: number, c: number, totalCols: number) {
     const colors = theme.colors;
@@ -41,27 +45,26 @@ export function LightingLab() {
     let opacity = 0.72;
 
     if (effect === 'Breathe') {
-      color = colors[Math.floor(tick / 18) % colors.length];
-      opacity = 0.25 + 0.75 * Math.abs(Math.sin(tick * 0.12));
+      color = colors[Math.floor(tick / 12) % colors.length];
+      opacity = 0.25 + 0.75 * Math.abs(Math.sin(tick * 0.2));
     } else if (effect === 'Comet') {
       const head = tick % totalCols;
       const d = Math.abs(c - head);
       color = d <= 2 ? colors[d % colors.length] : '#171920';
       opacity = d <= 2 ? 1 - d * 0.22 : 0.35;
     } else if (effect === 'Music Sync') {
-      const pulse = Math.abs(Math.sin(tick * 0.38 + zoneIdx * 1.4));
+      const pulse = Math.abs(Math.sin(tick * 0.5 + zoneIdx * 1.4));
       color = colors[zoneIdx % colors.length];
       opacity = 0.2 + pulse * 0.8;
     } else if (effect === 'Wave' || effect === 'Aurora' || effect === 'Screen Sync') {
-      color = colors[(zoneIdx + Math.floor(tick / 4)) % colors.length];
-      opacity = 0.45 + 0.45 * Math.abs(Math.sin(tick * 0.18 + c * 0.45));
+      color = colors[(zoneIdx + Math.floor(tick / 3)) % colors.length];
+      opacity = 0.45 + 0.45 * Math.abs(Math.sin(tick * 0.28 + c * 0.45));
     } else if (effect === 'Fire / Ember') {
       const fire = ['#6B0F1A', '#C81D25', '#F25757', '#F5A828'];
-      color = fire[(r + c + Math.floor(tick / 2)) % fire.length];
+      color = fire[(r + c + tick) % fire.length];
       opacity = 0.65;
     } else if (effect === 'Starlight') {
-      const spark = (r * 7 + c * 13 + Math.floor(tick / 2)) % 11 === 0;
-      opacity = spark ? 1 : 0.2;
+      opacity = (r * 7 + c * 13 + tick) % 10 === 0 ? 1 : 0.22;
     } else if (effect === 'Thermal') {
       color = ['#5294FF', '#38D9F0', '#F5A828', '#F25757'][zoneIdx];
       opacity = 0.75;
@@ -72,20 +75,18 @@ export function LightingLab() {
       if (hd < 1.2) {
         color = '#FFFFFF';
         opacity = 1;
-      } else if (hd < 2.5) {
+      } else if (hd < 2.4) {
         color = colors[colors.length - 1];
-        opacity = 0.92;
+        opacity = 0.9;
       }
     }
 
     if (ripple) {
       const elapsed = (Date.now() - ripple.startedAt) / 1000;
-      const ringR = elapsed * 14;
-      const dist = Math.hypot(ripple.r - r, ripple.c - c);
-      const band = Math.abs(dist - ringR);
-      if (band < 1.4) {
+      const band = Math.abs(Math.hypot(ripple.r - r, ripple.c - c) - elapsed * 13);
+      if (band < 1.5) {
         color = '#FFFFFF';
-        opacity = Math.max(opacity, 1 - elapsed * 0.9);
+        opacity = Math.max(opacity, 1 - elapsed);
       }
     }
 
@@ -95,15 +96,11 @@ export function LightingLab() {
   return (
     <section
       id="lighting"
+      ref={sectionRef}
       className="relative border-t border-white/[0.06] bg-[#050507] px-6 py-24 lg:px-10 lg:py-32"
     >
       <div className="mx-auto max-w-[1220px]">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.4 }}
-          className="mb-12 flex flex-wrap items-end justify-between gap-4"
-        >
+        <div className="mb-12 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/40">
               60 Hz Lighting Lab
@@ -115,13 +112,9 @@ export function LightingLab() {
           <span className="font-mono-tech text-[11px] uppercase tracking-[0.18em] text-white/50">
             {effect} / <span className="text-white">{theme.name}</span>
           </span>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          whileInView={{ opacity: 1, scale: 1 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.6 }}
+        <div
           onMouseLeave={() => setHoveredKey(null)}
           className="overflow-x-auto border border-white/[0.08] bg-[#08090C] p-6 sm:p-10"
         >
@@ -133,14 +126,13 @@ export function LightingLab() {
                   const isSpace = key === 'SPACE';
                   const isWide = ['BKSP', 'TAB', 'CAPS', 'ENTER', 'SHIFT'].includes(key);
                   return (
-                    <motion.button
+                    <button
                       key={`${r}-${c}-${key}`}
                       type="button"
                       onMouseEnter={() => setHoveredKey({ r, c })}
                       onClick={() => setRipple({ r, c, startedAt: Date.now() })}
-                      whileTap={{ scale: 0.88, y: 1.5 }}
                       aria-label={`Key ${key}`}
-                      className={`flex h-9 items-center justify-center border font-mono-tech text-[10px] transition-colors duration-100 ${
+                      className={`flex h-9 items-center justify-center border font-mono-tech text-[10px] transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
                         isSpace ? 'flex-[4.5]' : isWide ? 'flex-[1.65]' : 'flex-1'
                       }`}
                       style={{
@@ -154,13 +146,13 @@ export function LightingLab() {
                       }}
                     >
                       {key}
-                    </motion.button>
+                    </button>
                   );
                 })}
               </div>
             ))}
           </div>
-        </motion.div>
+        </div>
 
         <div className="mt-8 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-1.5">
@@ -178,7 +170,7 @@ export function LightingLab() {
                   {active && (
                     <motion.span
                       layoutId="rgb-effect-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                       className="absolute inset-0 rounded-full bg-white"
                     />
                   )}
@@ -190,15 +182,13 @@ export function LightingLab() {
 
           <div className="flex flex-wrap gap-2">
             {RGB_THEMES.slice(0, 6).map((t) => (
-              <motion.button
+              <button
                 key={t.id}
                 type="button"
-                whileHover={{ scale: 1.15 }}
-                whileTap={{ scale: 0.9 }}
                 title={t.name}
                 aria-label={`Theme ${t.name}`}
                 onClick={() => setTheme(t)}
-                className={`flex h-6 w-6 items-center justify-center rounded-full border p-0.5 transition-colors ${
+                className={`flex h-6 w-6 items-center justify-center rounded-full border p-0.5 transition-transform hover:scale-110 ${
                   t.id === theme.id ? 'border-white' : 'border-white/15'
                 }`}
               >
@@ -206,7 +196,7 @@ export function LightingLab() {
                   className="h-full w-full rounded-full"
                   style={{ background: `linear-gradient(135deg, ${t.colors[0]}, ${t.colors[t.colors.length - 1]})` }}
                 />
-              </motion.button>
+              </button>
             ))}
           </div>
         </div>

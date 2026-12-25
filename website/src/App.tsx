@@ -8,7 +8,6 @@ import { OrbitalShowcase } from './components/OrbitalShowcase';
 import { ResourceSection } from './components/ResourceSection';
 import { LightingLab } from './components/LightingLab';
 import { DownloadFooter } from './components/DownloadFooter';
-import { KeyboardBar } from './components/KeyboardBar';
 
 export function App() {
   useEffect(() => {
@@ -16,9 +15,9 @@ export function App() {
     if (reduced) return;
 
     const lenis = new Lenis({
-      duration: 1.15,
+      lerp: 0.1,
       smoothWheel: true,
-      touchMultiplier: 1.15,
+      touchMultiplier: 1.1,
     });
 
     let rafId = 0;
@@ -36,7 +35,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-screen bg-[#050507] pb-9 text-[#F5F6F8]">
+      <div className="relative min-h-screen bg-[#050507] text-[#F5F6F8]">
         <ScrollProgress />
         <main>
           <Hero />
@@ -46,7 +45,6 @@ export function App() {
           <LightingLab />
         </main>
         <DownloadFooter />
-        <KeyboardBar />
       </div>
     </MotionConfig>
   );

@@ -7,18 +7,23 @@ interface Shockwave {
   alpha: number;
 }
 
+interface SculpturalFieldProps {
+  className?: string;
+  compact?: boolean;
+}
+
 /**
- * Interactive ASCII glyph sphere (. : + = # / \) with drifting starfield.
- * - Hover: glyphs smoothly part & brighten toward white.
- * - Click anywhere: emits a silky concentric shockwave ripple across the sphere.
+ * Interactive ASCII glyph sphere (. : + = # / \) with drifting stars, orbiting
+ * arc dot, cursor parting, and click shockwaves.
+ * Auto-pauses via IntersectionObserver when scrolled off-screen for zero jitter.
  */
-export function SculpturalField({ className = '' }: { className?: string }) {
+export function SculpturalField({ className = '', compact = false }: SculpturalFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -26,18 +31,22 @@ export function SculpturalField({ className = '' }: { className?: string }) {
     let width = 0;
     let height = 0;
     let rafId = 0;
+    let running = false;
+    let inView = true;
+    let lastTs = 0;
     let time = 0;
 
     const pointer = { x: -999, y: -999, nx: 0, ny: 0, tnx: 0, tny: 0 };
     const waves: Shockwave[] = [];
 
-    const stars = Array.from({ length: 110 }, (_, i) => ({
+    const starCount = compact ? 55 : 85;
+    const stars = Array.from({ length: starCount }, (_, i) => ({
       x: ((i * 73.137) % 100) / 100,
       y: ((i * 41.913 + 17) % 100) / 100,
-      r: i % 5 === 0 ? 1.4 : i % 3 === 0 ? 0.95 : 0.6,
-      a: 0.14 + ((i * 29) % 48) / 100,
-      speed: 0.004 + (i % 6) * 0.0018,
-      depth: 0.35 + (i % 4) * 0.24,
+      r: i % 5 === 0 ? 1.25 : 0.75,
+      a: 0.14 + ((i * 29) % 42) / 100,
+      speed: 0.003 + (i % 6) * 0.0014,
+      depth: 0.35 + (i % 4) * 0.2,
     }));
 
     function resize() {
@@ -45,7 +54,7 @@ export function SculpturalField({ className = '' }: { className?: string }) {
       if (!parent) return;
       width = parent.clientWidth;
       height = parent.clientHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas!.width = Math.max(1, Math.floor(width * dpr));
       canvas!.height = Math.max(1, Math.floor(height * dpr));
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -53,6 +62,7 @@ export function SculpturalField({ className = '' }: { className?: string }) {
 
     function onPointerMove(e: PointerEvent) {
       const rect = canvas!.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight) return;
       pointer.x = e.clientX - rect.left;
       pointer.y = e.clientY - rect.top;
       pointer.tnx = (e.clientX / window.innerWidth - 0.5) * 2;
@@ -61,13 +71,21 @@ export function SculpturalField({ className = '' }: { className?: string }) {
 
     function onPointerDown(e: PointerEvent) {
       const rect = canvas!.getBoundingClientRect();
+      if (
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom ||
+        e.clientX < rect.left ||
+        e.clientX > rect.right
+      ) {
+        return;
+      }
       waves.push({
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
         r: 0,
         alpha: 1,
       });
-      if (waves.length > 4) waves.shift();
+      if (waves.length > 3) waves.shift();
     }
 
     function onLeave() {
@@ -77,76 +95,78 @@ export function SculpturalField({ className = '' }: { className?: string }) {
       pointer.tny = 0;
     }
 
-    function frame() {
-      if (!ctx) return;
-      time += 0.016;
-      pointer.nx += (pointer.tnx - pointer.nx) * 0.055;
-      pointer.ny += (pointer.tny - pointer.ny) * 0.055;
+    function drawFrame(ts: number) {
+      if (!ctx || !running) return;
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+      time += dt;
 
-      // Advance click shockwaves
+      const lerp = 1 - Math.exp(-4.5 * dt);
+      pointer.nx += (pointer.tnx - pointer.nx) * lerp;
+      pointer.ny += (pointer.tny - pointer.ny) * lerp;
+
       for (let i = waves.length - 1; i >= 0; i--) {
-        waves[i].r += 8.5;
-        waves[i].alpha *= 0.962;
+        waves[i].r += 460 * dt;
+        waves[i].alpha *= Math.pow(0.18, dt);
         if (waves[i].alpha < 0.03) waves.splice(i, 1);
       }
 
       ctx.clearRect(0, 0, width, height);
 
-      // Drifting monochrome starfield
+      // Drifting ambient stars
       for (const st of stars) {
-        const sx = ((st.x * width + pointer.nx * -22 * st.depth) % width + width) % width;
+        const sx = ((st.x * width + pointer.nx * -18 * st.depth) % width + width) % width;
         const sy =
-          ((st.y * height - time * 18 * st.speed * 100 + pointer.ny * -16 * st.depth) % height +
+          ((st.y * height - time * 1100 * st.speed + pointer.ny * -14 * st.depth) % height +
             height) %
           height;
-        const tw = 0.6 + 0.4 * Math.sin(time * 2.1 + st.x * 40);
+        const tw = 0.65 + 0.35 * Math.sin(time * 2.0 + st.x * 40);
         ctx.fillStyle = `rgba(245, 246, 248, ${st.a * tw})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(sx, sy, st.r * 1.3, st.r * 1.3);
       }
 
-      const cx = width * 0.5 + pointer.nx * 18;
-      const cy = height * 0.5 + pointer.ny * 12;
-      const breathe = 1 + Math.sin(time * 1.1) * 0.028;
-      const radius = Math.min(width * 0.26, height * 0.36, 285) * breathe;
+      const cx = width * 0.5 + pointer.nx * 14;
+      const cy = height * 0.5 + pointer.ny * 10;
+      const breathe = 1 + Math.sin(time * 1.15) * 0.025;
+      const maxR = compact ? 225 : 275;
+      const radius = Math.min(width * 0.25, height * (compact ? 0.43 : 0.36), maxR) * breathe;
 
-      // Atmospheric halo
+      // Soft radial glow behind ASCII sphere
       const halo = ctx.createRadialGradient(
         cx - radius * 0.14,
-        cy - radius * 0.22,
+        cy - radius * 0.2,
         radius * 0.05,
         cx,
         cy,
-        radius * 1.6
+        radius * 1.5
       );
-      halo.addColorStop(0, 'rgba(225, 230, 242, 0.1)');
-      halo.addColorStop(0.5, 'rgba(70, 76, 92, 0.045)');
+      halo.addColorStop(0, 'rgba(225, 230, 242, 0.085)');
+      halo.addColorStop(0.55, 'rgba(70, 76, 92, 0.035)');
       halo.addColorStop(1, 'rgba(5, 5, 7, 0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.6, 0, Math.PI * 2);
+      ctx.arc(cx, cy, radius * 1.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Slowly rotating outer orbital shimmer ring + orbiting dot
+      // Orbiting shimmer arc + dot
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.14, 0, Math.PI * 2);
+      ctx.arc(cx, cy, radius * 1.12, 0, Math.PI * 2);
       ctx.stroke();
 
-      const orbitAngle = time * 0.45;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-      ctx.lineWidth = 1.25;
+      const orbitAngle = time * 0.42;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.14, orbitAngle, orbitAngle + Math.PI * 0.42);
+      ctx.arc(cx, cy, radius * 1.12, orbitAngle, orbitAngle + Math.PI * 0.38);
       ctx.stroke();
 
-      const dotX = cx + Math.cos(orbitAngle + Math.PI * 0.42) * radius * 1.14;
-      const dotY = cy + Math.sin(orbitAngle + Math.PI * 0.42) * radius * 1.14;
+      const dotX = cx + Math.cos(orbitAngle + Math.PI * 0.38) * radius * 1.12;
+      const dotY = cy + Math.sin(orbitAngle + Math.PI * 0.38) * radius * 1.12;
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.beginPath();
-      ctx.arc(dotX, dotY, 2.2, 0, Math.PI * 2);
+      ctx.arc(dotX, dotY, 2.1, 0, Math.PI * 2);
       ctx.fill();
 
       // Interactive ASCII glyph sphere (. : + = # / \ -)
@@ -154,26 +174,26 @@ export function SculpturalField({ className = '' }: { className?: string }) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      const stepX = 22;
-      const stepY = 18;
-      const startX = Math.max(0, Math.floor((cx - radius * 1.2) / stepX) * stepX);
-      const endX = Math.min(width, cx + radius * 1.2);
-      const startY = Math.max(0, Math.floor((cy - radius * 1.2) / stepY) * stepY);
-      const endY = Math.min(height, cy + radius * 1.2);
+      const stepX = compact ? 25 : 23;
+      const stepY = compact ? 21 : 19;
+      const startX = Math.max(0, Math.floor((cx - radius * 1.15) / stepX) * stepX);
+      const endX = Math.min(width, cx + radius * 1.15);
+      const startY = Math.max(0, Math.floor((cy - radius * 1.15) / stepY) * stepY);
+      const endY = Math.min(height, cy + radius * 1.15);
 
       for (let y = startY; y <= endY; y += stepY) {
         for (let x = startX; x <= endX; x += stepX) {
           const dx = x - cx;
           const dy = y - cy;
           const d = Math.hypot(dx, dy);
-          if (d > radius * 1.06) continue;
+          if (d > radius * 1.04) continue;
 
           const sphere = Math.max(0, 1 - d / radius);
-          const wave = Math.sin(dx * 0.028 + time * 1.6) * Math.cos(dy * 0.026 - time * 1.1);
-          const rim = Math.max(0, (dx * 0.5 - dy * 0.6) / radius);
+          const wave = Math.sin(dx * 0.026 + time * 1.45) * Math.cos(dy * 0.024 - time * 1.0);
+          const rim = Math.max(0, (dx * 0.48 - dy * 0.58) / radius);
 
           const md = Math.hypot(x - pointer.x, y - pointer.y);
-          const hover = md < 145 ? (1 - md / 145) * 0.95 : 0;
+          const hover = md < 135 ? (1 - md / 135) * 0.9 : 0;
 
           let shockBoost = 0;
           let shockPushX = 0;
@@ -181,52 +201,78 @@ export function SculpturalField({ className = '' }: { className?: string }) {
           for (const w of waves) {
             const wd = Math.hypot(x - w.x, y - w.y);
             const band = Math.abs(wd - w.r);
-            if (band < 48 && wd > 0.01) {
-              const str = (1 - band / 48) * w.alpha;
-              shockBoost = Math.max(shockBoost, str);
-              shockPushX += ((x - w.x) / wd) * str * 14;
-              shockPushY += ((y - w.y) / wd) * str * 14;
+            if (band < 46 && wd > 0.01) {
+              const str = (1 - band / 46) * w.alpha;
+              if (str > shockBoost) shockBoost = str;
+              shockPushX += ((x - w.x) / wd) * str * 12;
+              shockPushY += ((y - w.y) / wd) * str * 12;
             }
           }
 
           const intensity = Math.min(
             1,
-            sphere * (0.28 + rim * 0.62 + wave * 0.22) + hover + shockBoost
+            sphere * (0.28 + rim * 0.6 + wave * 0.2) + hover + shockBoost
           );
           if (intensity < 0.14) continue;
 
           const idx = Math.min(glyphs.length - 1, Math.floor(intensity * glyphs.length));
-          const push = md < 130 && md > 0.01 ? ((130 - md) / 130) * 12 : 0;
+          const push = md < 120 && md > 0.01 ? ((120 - md) / 120) * 10 : 0;
           const px = (md > 0.01 ? x + ((x - pointer.x) / md) * push : x) + shockPushX;
           const py = (md > 0.01 ? y + ((y - pointer.y) / md) * push : y) + shockPushY;
 
           ctx.fillStyle =
             hover > 0.2 || shockBoost > 0.2
-              ? `rgba(255, 255, 255, ${Math.min(1, 0.4 + Math.max(hover, shockBoost))})`
-              : `rgba(226, 229, 236, ${Math.min(0.58, intensity * 0.6)})`;
+              ? `rgba(255,255,255,${Math.min(1, 0.38 + Math.max(hover, shockBoost))})`
+              : `rgba(226,229,236,${Math.min(0.54, intensity * 0.56)})`;
 
           ctx.fillText(glyphs[idx], px, py);
         }
       }
 
-      if (!reduced) rafId = requestAnimationFrame(frame);
+      if (!reduced && inView) rafId = requestAnimationFrame(drawFrame);
     }
 
+    function start() {
+      if (running || !inView) return;
+      running = true;
+      lastTs = 0;
+      rafId = requestAnimationFrame(drawFrame);
+    }
+
+    function stop() {
+      running = false;
+      cancelAnimationFrame(rafId);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        inView = entries[0]?.isIntersecting ?? true;
+        if (inView) {
+          if (reduced) drawFrame(0);
+          else start();
+        } else {
+          stop();
+        }
+      },
+      { threshold: 0.02 }
+    );
+
     resize();
-    frame();
+    observer.observe(canvas);
     window.addEventListener('resize', resize);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('mouseleave', onLeave);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stop();
+      observer.disconnect();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('mouseleave', onLeave);
     };
-  }, []);
+  }, [compact]);
 
   return (
     <canvas

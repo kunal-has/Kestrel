@@ -35,15 +35,16 @@ export function Hero() {
     offset: ['start start', 'end start'],
   });
 
-  const titleY = useTransform(scrollYProgress, [0, 1], [0, -85]);
-  const titleOpacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
-  const letterGap = useTransform(scrollYProgress, [0, 0.8], ['0.34em', '0.58em']);
-  const fieldScale = useTransform(scrollYProgress, [0, 1], [1, 1.18]);
+  // Pure GPU-composited transforms only (zero letter-spacing reflow, zero blur!)
+  const titleY = useTransform(scrollYProgress, [0, 1], [0, -72]);
+  const titleScale = useTransform(scrollYProgress, [0, 0.8], [1, 1.08]);
+  const titleOpacity = useTransform(scrollYProgress, [0, 0.72], [1, 0]);
+  const fieldScale = useTransform(scrollYProgress, [0, 1], [1, 1.12]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
       setSlideIdx((i) => (i + 1) % HERO_SLIDES.length);
-    }, 5800);
+    }, 6000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -57,7 +58,7 @@ export function Hero() {
       ref={sectionRef}
       className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#050507]"
     >
-      <motion.div style={{ scale: fieldScale }} className="absolute inset-0">
+      <motion.div style={{ scale: fieldScale }} className="absolute inset-0 will-change-transform">
         <SculpturalField />
       </motion.div>
       <div className="hero-vignette pointer-events-none absolute inset-0" aria-hidden="true" />
@@ -65,7 +66,7 @@ export function Hero() {
       <motion.button
         type="button"
         onClick={prev}
-        whileHover={{ scale: 1.12, x: -3 }}
+        whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.92 }}
         aria-label="Previous slide"
         className="absolute left-6 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/18 text-white/55 transition-colors hover:border-white hover:text-white md:flex lg:left-12"
@@ -76,7 +77,7 @@ export function Hero() {
       <motion.button
         type="button"
         onClick={next}
-        whileHover={{ scale: 1.12, x: 3 }}
+        whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.92 }}
         aria-label="Next slide"
         className="absolute right-6 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/18 text-white/55 transition-colors hover:border-white hover:text-white md:flex lg:right-12"
@@ -85,30 +86,30 @@ export function Hero() {
       </motion.button>
 
       <motion.div
-        style={{ y: titleY, opacity: titleOpacity }}
-        className="relative z-10 mx-auto flex max-w-5xl flex-col items-center px-6 text-center"
+        style={{ y: titleY, scale: titleScale, opacity: titleOpacity }}
+        className="relative z-10 mx-auto flex max-w-5xl flex-col items-center px-6 text-center will-change-transform"
       >
         <AnimatePresence mode="wait">
           <motion.div
             key={current.word}
-            initial={{ opacity: 0, filter: 'blur(8px)', scale: 0.96 }}
-            animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }}
-            exit={{ opacity: 0, filter: 'blur(8px)', scale: 1.03 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, y: 14, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 1.02 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             className="flex flex-col items-center"
           >
-            <motion.h1
-              style={{ letterSpacing: letterGap, paddingLeft: '0.34em' }}
-              className="flex font-display text-[clamp(2.8rem,9.2vw,7.4rem)] font-medium uppercase leading-none text-white drop-shadow-[0_10px_48px_rgba(0,0,0,0.9)]"
+            <h1
+              className="flex font-display text-[clamp(2.8rem,9.2vw,7.4rem)] font-medium uppercase leading-none text-white"
+              style={{ letterSpacing: '0.34em', paddingLeft: '0.34em' }}
             >
               {current.word.split('').map((ch, idx) => (
                 <motion.span
                   key={`${current.word}-${idx}`}
-                  initial={{ opacity: 0, y: 26 }}
+                  initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: 0.5,
-                    delay: idx * 0.045,
+                    duration: 0.42,
+                    delay: idx * 0.04,
                     ease: [0.22, 1, 0.36, 1],
                   }}
                   className="inline-block"
@@ -116,33 +117,23 @@ export function Hero() {
                   {ch}
                 </motion.span>
               ))}
-            </motion.h1>
+            </h1>
 
             <motion.div
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
-              transition={{ duration: 0.65, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.55, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="my-6 h-px w-20 origin-center bg-white/40"
               aria-hidden="true"
             />
 
-            <motion.p
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.3 }}
-              className="font-mono-tech text-[11px] uppercase tracking-[0.34em] text-white/75 sm:text-xs"
-            >
+            <p className="font-mono-tech text-[11px] uppercase tracking-[0.34em] text-white/75 sm:text-xs">
               {current.sub}
-            </motion.p>
+            </p>
 
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.38 }}
-              className="mt-9"
-            >
+            <div className="mt-9">
               <MagneticButton href={current.href}>{current.cta}</MagneticButton>
-            </motion.div>
+            </div>
           </motion.div>
         </AnimatePresence>
       </motion.div>
@@ -161,23 +152,19 @@ export function Hero() {
             >
               {i === slideIdx && (
                 <motion.span
-                  layoutId="hero-dot-active"
+                  key={slideIdx}
                   initial={{ scaleX: 0 }}
                   animate={{ scaleX: 1 }}
-                  transition={{ duration: 5.8, ease: 'linear' }}
+                  transition={{ duration: 6, ease: 'linear' }}
                   className="absolute inset-0 origin-left rounded-full bg-white"
                 />
               )}
             </button>
           ))}
         </div>
-        <motion.span
-          animate={{ y: [0, 4, 0] }}
-          transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-          className="font-mono-tech text-[10px] uppercase tracking-[0.24em] text-white/35"
-        >
-          Click canvas · Scroll
-        </motion.span>
+        <span className="font-mono-tech text-[10px] uppercase tracking-[0.24em] text-white/35">
+          Click sphere · Scroll
+        </span>
       </div>
     </section>
   );
