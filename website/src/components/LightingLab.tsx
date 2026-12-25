@@ -97,26 +97,32 @@ export function LightingLab() {
     <section
       id="lighting"
       ref={sectionRef}
-      className="relative border-t border-white/[0.06] bg-[#050507] px-6 py-24 lg:px-10 lg:py-32"
+      className="relative border-t border-white/[0.07] bg-transparent px-6 py-24 lg:px-10 lg:py-32"
     >
       <div className="mx-auto max-w-[1220px]">
-        <div className="mb-12 flex flex-wrap items-end justify-between gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
+          whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          viewport={{ once: true, amount: 0.4 }}
+          transition={{ duration: 0.5 }}
+          className="mb-12 flex flex-wrap items-end justify-between gap-4"
+        >
           <div>
-            <p className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/40">
-              60 Hz Lighting Lab
+            <p className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/45">
+              [ 60 Hz Lighting Lab ]
             </p>
-            <h2 className="mt-3 font-display text-3xl font-medium text-white sm:text-5xl">
+            <h2 className="mt-3 font-display text-3xl uppercase text-white sm:text-5xl">
               Hover or click any key.
             </h2>
           </div>
-          <span className="font-mono-tech text-[11px] uppercase tracking-[0.18em] text-white/50">
+          <span className="hud-glass-soft rounded-full px-4 py-1.5 font-mono-tech text-[10.5px] uppercase tracking-[0.18em] text-white/55">
             {effect} / <span className="text-white">{theme.name}</span>
           </span>
-        </div>
+        </motion.div>
 
         <div
           onMouseLeave={() => setHoveredKey(null)}
-          className="overflow-x-auto border border-white/[0.08] bg-[#08090C] p-6 sm:p-10"
+          className="hud-glass hud-ticks hud-notch overflow-x-auto p-6 sm:p-10"
         >
           <div className="min-w-[640px] space-y-2">
             {KEY_ROWS.map((row, r) => (
@@ -132,7 +138,7 @@ export function LightingLab() {
                       onMouseEnter={() => setHoveredKey({ r, c })}
                       onClick={() => setRipple({ r, c, startedAt: Date.now() })}
                       aria-label={`Key ${key}`}
-                      className={`flex h-9 items-center justify-center border font-mono-tech text-[10px] transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
+                      className={`flex h-9 items-center justify-center border font-mono-tech text-[10px] backdrop-blur-sm transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
                         isSpace ? 'flex-[4.5]' : isWide ? 'flex-[1.65]' : 'flex-1'
                       }`}
                       style={{
@@ -142,7 +148,7 @@ export function LightingLab() {
                         borderColor: `${color}${Math.round(opacity * 175)
                           .toString(16)
                           .padStart(2, '0')}`,
-                        color: opacity > 0.72 ? '#FFFFFF' : 'rgba(255,255,255,0.45)',
+                        color: opacity > 0.72 ? '#FFFFFF' : 'rgba(255,255,255,0.48)',
                       }}
                     >
                       {key}
@@ -155,7 +161,7 @@ export function LightingLab() {
         </div>
 
         <div className="mt-8 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="hud-glass-soft flex flex-wrap gap-1 rounded-full p-1">
             {LIGHTING_EFFECTS.map((ef) => {
               const active = ef === effect;
               return (
@@ -163,15 +169,15 @@ export function LightingLab() {
                   key={ef}
                   type="button"
                   onClick={() => setEffect(ef)}
-                  className={`relative rounded-full px-3.5 py-1.5 text-[11px] transition-colors ${
-                    active ? 'text-[#050507]' : 'text-white/45 hover:text-white'
+                  className={`relative rounded-full px-3.5 py-1.5 text-[10.5px] uppercase tracking-[0.08em] transition-colors ${
+                    active ? 'font-medium text-[#050507]' : 'text-white/50 hover:text-white'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="rgb-effect-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-full bg-white"
+                      className="optic-bloom absolute inset-0 rounded-full bg-white"
                     />
                   )}
                   <span className="relative z-10">{ef}</span>
@@ -180,7 +186,7 @@ export function LightingLab() {
             })}
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="hud-glass-soft flex flex-wrap gap-2 rounded-full px-3 py-2">
             {RGB_THEMES.slice(0, 6).map((t) => (
               <button
                 key={t.id}
@@ -189,7 +195,7 @@ export function LightingLab() {
                 aria-label={`Theme ${t.name}`}
                 onClick={() => setTheme(t)}
                 className={`flex h-6 w-6 items-center justify-center rounded-full border p-0.5 transition-transform hover:scale-110 ${
-                  t.id === theme.id ? 'border-white' : 'border-white/15'
+                  t.id === theme.id ? 'border-white optic-bloom' : 'border-white/20'
                 }`}
               >
                 <span

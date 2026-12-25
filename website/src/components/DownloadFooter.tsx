@@ -24,26 +24,26 @@ export function DownloadFooter() {
   return (
     <footer
       id="download"
-      className="relative overflow-hidden border-t border-white/[0.06] bg-[#050507]"
+      className="relative overflow-hidden border-t border-white/[0.08] bg-transparent"
     >
       {/* Full-band interactive ASCII glyph field between the top and bottom borders */}
-      <div className="relative flex min-h-[540px] flex-col items-center justify-center overflow-hidden px-6 py-24 lg:px-10">
+      <div className="relative flex min-h-[560px] flex-col items-center justify-center overflow-hidden px-6 py-24 lg:px-10">
         <div className="absolute inset-0">
           <SculpturalField variant="field" />
         </div>
 
-        <div className="relative z-10 flex flex-col items-center text-center">
-          <p className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/45">
-            Standalone · Windows 10 / 11 x64
+        <div className="hud-glass hud-ticks hud-notch relative z-10 flex max-w-3xl flex-col items-center px-5 py-14 text-center sm:px-14 sm:py-16">
+          <p className="font-mono-tech text-[10px] uppercase tracking-[0.28em] text-white/55">
+            [ Standalone · Windows 10 / 11 x64 ]
           </p>
           <h2
-            className="mt-5 font-display text-4xl font-medium uppercase text-white sm:text-6xl lg:text-7xl"
-            style={{ letterSpacing: '0.28em', paddingLeft: '0.28em' }}
+            className="mt-5 font-display text-[2.1rem] uppercase text-white sm:text-6xl lg:text-7xl"
+            style={{ letterSpacing: '0.16em', paddingLeft: '0.16em' }}
           >
             KESTREL
           </h2>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/45">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/50">
             {SUPPORTED.map((s, i) => (
               <span key={s} className="inline-flex items-center gap-4">
                 <span>{s}</span>
@@ -63,7 +63,7 @@ export function DownloadFooter() {
         </div>
       </div>
 
-      <div className="relative z-10 mx-auto flex max-w-[1220px] flex-wrap items-center justify-between gap-4 border-t border-white/[0.06] px-6 py-8 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/35 lg:px-10">
+      <div className="relative z-10 mx-auto flex max-w-[1220px] flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] px-6 py-8 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/40 lg:px-10">
         <div className="flex items-center gap-3">
           <span>v0.1.1</span>
           <span>·</span>

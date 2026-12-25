@@ -2,20 +2,22 @@
 
 :root {
   --void: #050507;
-  --surface: #0b0c10;
-  --surface-elevated: #111318;
+  --surface: rgba(11, 12, 16, 0.56);
+  --surface-elevated: rgba(18, 20, 26, 0.62);
   --ink: #f5f6f8;
-  --ink-muted: #8b909d;
-  --ink-dim: #4c515c;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.22);
+  --ink-muted: #9298a6;
+  --ink-dim: #525866;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.26);
+  --bloom: rgba(255, 255, 255, 0.16);
 }
 
 @layer base {
   html {
     background-color: var(--void);
     color: var(--ink);
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
     scroll-behavior: auto;
     color-scheme: dark;
   }
@@ -37,10 +39,18 @@
 
   h1,
   h2,
-  h3,
   .font-display {
-    font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    font-family: 'Doto', 'JetBrains Mono', monospace;
+    font-variation-settings: 'wght' 650, 'ROND' 80;
+    font-optical-sizing: auto;
+    letter-spacing: 0.02em;
+    text-shadow: 0 0 24px rgba(255, 255, 255, 0.14);
+  }
+
+  h3 {
+    font-family: 'Doto', 'JetBrains Mono', monospace;
+    font-variation-settings: 'wght' 600, 'ROND' 72;
+    letter-spacing: 0.03em;
   }
 
   .font-mono-tech {
@@ -54,71 +64,120 @@
   }
 }
 
-/* Luxury frosted matte hairline surface */
-.glass-surface {
-  background: rgba(14, 15, 20, 0.65);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(16px);
+/* Faint monochrome HUD grid + frosted vertical glass light shafts (zero JS/CPU cost) */
+.hud-atmosphere {
+  background-image:
+    linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.028) 18%, rgba(255, 255, 255, 0.01) 36%, transparent 50%, rgba(255, 255, 255, 0.03) 68%, transparent 100%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 72px 72px, 72px 72px;
 }
 
-/* Minimal ambient rim spotlight following pointer (no custom cursor ring/dot) */
-.spotlight-card {
+/* Smoked dark frosted glass HUD panel */
+.hud-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 24, 30, 0.5) 0%,
+    rgba(9, 10, 14, 0.66) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+    0 24px 64px rgba(0, 0, 0, 0.58);
+}
+
+/* Subtle lighter frosted surface for pills & inner tiles */
+.hud-glass-soft {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* Crisp corner bracket hairlines (┌ ┐ └ ┘) without extra DOM nodes */
+.hud-ticks {
   position: relative;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  overflow: hidden;
-  transition: border-color 0.35s ease, background-color 0.35s ease;
 }
 
-.spotlight-card::before {
+.hud-ticks::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    460px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.055),
-    transparent 45%
-  );
-  opacity: 0;
-  transition: opacity 0.35s ease;
+  inset: -1px;
   pointer-events: none;
-  z-index: 1;
+  z-index: 20;
+  background:
+    linear-gradient(#ffffff, #ffffff) top left / 12px 1.5px no-repeat,
+    linear-gradient(#ffffff, #ffffff) top left / 1.5px 12px no-repeat,
+    linear-gradient(#ffffff, #ffffff) top right / 12px 1.5px no-repeat,
+    linear-gradient(#ffffff, #ffffff) top right / 1.5px 12px no-repeat,
+    linear-gradient(#ffffff, #ffffff) bottom left / 12px 1.5px no-repeat,
+    linear-gradient(#ffffff, #ffffff) bottom left / 1.5px 12px no-repeat,
+    linear-gradient(#ffffff, #ffffff) bottom right / 12px 1.5px no-repeat,
+    linear-gradient(#ffffff, #ffffff) bottom right / 1.5px 12px no-repeat;
+  opacity: 0.72;
 }
 
-.spotlight-card::after {
+/* Crisp bottom-right triangular corner notch accent */
+.hud-notch {
+  position: relative;
+}
+
+.hud-notch::after {
   content: '';
   position: absolute;
-  inset: 0;
-  padding: 1px;
-  background: radial-gradient(
-    300px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.32),
-    transparent 60%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.35s ease;
+  right: 5px;
+  bottom: 5px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 0 7px 7px;
+  border-color: transparent transparent rgba(255, 255, 255, 0.8) transparent;
   pointer-events: none;
-  z-index: 2;
+  z-index: 21;
 }
 
-.spotlight-card:hover::before,
-.spotlight-card:hover::after {
-  opacity: 1;
+/* Segmented dot/block progress meter bar */
+.seg-bar {
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px);
+  mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px);
 }
 
-.spotlight-card > * {
-  position: relative;
-  z-index: 3;
+/* Soft luminous bloom on active monochrome controls */
+.optic-bloom {
+  box-shadow:
+    0 0 18px rgba(255, 255, 255, 0.28),
+    0 0 42px rgba(255, 255, 255, 0.08);
 }
 
 /* Subtle matte film vignette */
 .hero-vignette {
-  background: radial-gradient(ellipse 68% 62% at 50% 50%, transparent 0%, rgba(5, 5, 7, 0.72) 72%, #050507 100%);
+  background: radial-gradient(
+    ellipse 70% 62% at 50% 50%,
+    transparent 0%,
+    rgba(5, 5, 7, 0.56) 72%,
+    #050507 100%
+  );
+}
+
+/* Velocity-driven optical edge motion-blur strips (GPU opacity only, zero scroll jitter) */
+.motion-edge-top {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
+}
+
+.motion-edge-bottom {
+  background: linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0%, transparent 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
+  mask-image: linear-gradient(0deg, #000 0%, transparent 100%);
 }
 
 ::-webkit-scrollbar {
@@ -128,10 +187,10 @@
   background: var(--void);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.18);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.36);
 }
 
 @media (prefers-reduced-motion: reduce) {

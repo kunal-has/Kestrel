@@ -48,9 +48,9 @@ export function OrbitalShowcase() {
   return (
     <section
       id="orbit"
-      className="relative border-t border-white/[0.06] bg-[#050507]"
+      className="relative border-t border-white/[0.07] bg-transparent"
     >
-      <div className="mx-auto grid max-w-[1440px] lg:grid-cols-[1fr_320px]">
+      <div className="mx-auto grid max-w-[1440px] lg:grid-cols-[1fr_330px]">
         <div className="relative flex min-h-[76vh] flex-col justify-between overflow-hidden px-6 py-20 lg:px-12 lg:py-24">
           <svg
             viewBox="0 0 600 600"
@@ -63,7 +63,7 @@ export function OrbitalShowcase() {
               cy="300"
               r={ringR}
               fill="none"
-              stroke="rgba(255,255,255,0.65)"
+              stroke="rgba(255,255,255,0.72)"
               strokeWidth="1.25"
               strokeDasharray={circumference}
               animate={{ strokeDashoffset: circumference * (1 - progress) }}
@@ -84,11 +84,11 @@ export function OrbitalShowcase() {
             <AnimatePresence mode="wait">
               <motion.h2
                 key={active.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
+                initial={{ opacity: 0, y: 10, filter: 'blur(5px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
                 transition={{ duration: 0.28 }}
-                className="font-display text-3xl font-medium text-white sm:text-5xl"
+                className="font-display text-3xl uppercase text-white sm:text-5xl"
               >
                 {active.label}
               </motion.h2>
@@ -101,7 +101,7 @@ export function OrbitalShowcase() {
                 whileTap={{ scale: 0.92 }}
                 aria-label="Previous screen"
                 onClick={() => setIndex((index - 1 + count) % count)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/18 text-white/60 transition-colors hover:border-white hover:text-white"
+                className="hud-glass-soft flex h-9 w-9 items-center justify-center rounded-full text-white/70 transition-colors hover:border-white hover:text-white"
               >
                 <ChevronLeft className="h-4 w-4 stroke-[1.5]" />
               </motion.button>
@@ -111,7 +111,7 @@ export function OrbitalShowcase() {
                 whileTap={{ scale: 0.92 }}
                 aria-label="Next screen"
                 onClick={() => setIndex((index + 1) % count)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/18 text-white/60 transition-colors hover:border-white hover:text-white"
+                className="hud-glass-soft flex h-9 w-9 items-center justify-center rounded-full text-white/70 transition-colors hover:border-white hover:text-white"
               >
                 <ChevronRight className="h-4 w-4 stroke-[1.5]" />
               </motion.button>
@@ -131,13 +131,13 @@ export function OrbitalShowcase() {
                 }}
                 onClick={() => setFullscreen(true)}
                 style={{ rotateX: srx, rotateY: sry }}
-                initial={{ opacity: 0, scale: 0.96, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.97, y: -8 }}
-                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="relative w-full max-w-[780px] border border-white/18 bg-[#08090C] p-1.5 shadow-[0_36px_90px_rgba(0,0,0,0.88)] transition-colors hover:border-white/40 will-change-transform"
+                initial={{ opacity: 0, scale: 0.96, y: 10, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, scale: 0.97, y: -8, filter: 'blur(3px)' }}
+                transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                className="hud-glass hud-ticks hud-notch relative w-full max-w-[780px] p-2 transition-colors hover:border-white/40 will-change-transform"
               >
-                <div className="aspect-[1475/950] w-full overflow-hidden bg-[#050507]">
+                <div className="aspect-[1475/950] w-full overflow-hidden bg-[#050507]/90">
                   <img
                     src={active.image}
                     alt={`${active.label} screenshot`}
@@ -149,7 +149,7 @@ export function OrbitalShowcase() {
           </div>
 
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="App tabs">
+            <div className="hud-glass-soft flex flex-wrap items-center gap-1 rounded-full p-1" role="tablist" aria-label="App tabs">
               {APP_TABS.map((t, i) => {
                 const isActive = i === index;
                 return (
@@ -159,15 +159,15 @@ export function OrbitalShowcase() {
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => setIndex(i)}
-                    className={`relative rounded-full px-3.5 py-1.5 font-mono-tech text-[10px] uppercase tracking-[0.16em] transition-colors ${
-                      isActive ? 'text-[#050507]' : 'text-white/40 hover:text-white'
+                    className={`relative rounded-full px-3.5 py-1.5 font-mono-tech text-[10px] uppercase tracking-[0.14em] transition-colors ${
+                      isActive ? 'text-[#050507] font-medium' : 'text-white/50 hover:text-white'
                     }`}
                   >
                     {isActive && (
                       <motion.span
                         layoutId="orbit-active-tab"
                         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 rounded-full bg-white"
+                        className="optic-bloom absolute inset-0 rounded-full bg-white"
                       />
                     )}
                     <span className="relative z-10">{t.label}</span>
@@ -175,34 +175,34 @@ export function OrbitalShowcase() {
                 );
               })}
             </div>
-            <span className="font-mono-tech text-[11px] text-white/45">
+            <span className="font-mono-tech text-[11px] tracking-[0.18em] text-white/55">
               0{index + 1} / 0{count}
             </span>
           </div>
         </div>
 
-        <aside className="flex flex-col justify-between border-t border-white/[0.07] bg-[#0C0D11] p-8 lg:border-l lg:border-t-0 lg:p-10">
+        <aside className="hud-glass flex flex-col justify-between border-x-0 border-b-0 p-8 lg:border-l lg:border-t-0 lg:p-10">
           <div>
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 font-mono-tech text-[10px] uppercase tracking-[0.22em] text-white/40">
-              <span>Info</span>
+            <div className="flex items-center justify-between border-b border-white/[0.1] pb-4 font-mono-tech text-[10px] uppercase tracking-[0.22em] text-white/45">
+              <span>[ Info ]</span>
               <span>0{index + 1}</span>
             </div>
             <AnimatePresence mode="wait">
               <motion.div
                 key={active.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
+                initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -6, filter: 'blur(3px)' }}
                 transition={{ duration: 0.25 }}
                 className="mt-8"
               >
-                <h3 className="font-display text-xl font-medium leading-snug text-white">
+                <h3 className="font-display text-lg uppercase leading-snug text-white">
                   {active.title}
                 </h3>
                 <ul className="mt-7 space-y-3 border-t border-white/[0.08] pt-6">
                   {active.highlights.map((h) => (
-                    <li key={h} className="text-[12.5px] leading-relaxed text-white/65">
-                      <span className="mr-2 text-white/30">—</span>
+                    <li key={h} className="text-[12px] leading-relaxed text-white/65">
+                      <span className="mr-2 text-white/30">+</span>
                       {h}
                     </li>
                   ))}
@@ -211,8 +211,8 @@ export function OrbitalShowcase() {
             </AnimatePresence>
           </div>
 
-          <div className="mt-10 flex items-center justify-between">
-            <span className="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/40">
+          <div className="mt-10 flex items-center justify-between border-t border-white/[0.08] pt-6">
+            <span className="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/45">
               Full Size
             </span>
             <motion.button
@@ -221,7 +221,7 @@ export function OrbitalShowcase() {
               whileTap={{ scale: 0.92 }}
               onClick={() => setFullscreen(true)}
               aria-label={`Expand ${active.label}`}
-              className="flex h-12 w-12 items-center justify-center bg-white text-[#050507]"
+              className="optic-bloom flex h-12 w-12 items-center justify-center bg-white text-[#050507]"
             >
               <Plus className="h-5 w-5 stroke-[1.5]" />
             </motion.button>
@@ -236,21 +236,21 @@ export function OrbitalShowcase() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setFullscreen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#030305]/95 p-4 backdrop-blur-md sm:p-10"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#030305]/86 p-4 backdrop-blur-2xl sm:p-10"
             role="dialog"
             aria-modal="true"
             aria-label={active.label}
           >
             <motion.div
-              initial={{ scale: 0.94, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.22 }}
+              initial={{ scale: 0.94, opacity: 0, filter: 'blur(6px)' }}
+              animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+              exit={{ scale: 0.96, opacity: 0, filter: 'blur(4px)' }}
+              transition={{ duration: 0.24 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-6xl border border-white/20 bg-[#050507]"
+              className="hud-glass hud-ticks w-full max-w-6xl"
             >
-              <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3">
-                <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-white/80">
+              <div className="flex items-center justify-between border-b border-white/[0.1] px-5 py-3">
+                <span className="font-display text-xs uppercase tracking-[0.22em] text-white/90">
                   0{index + 1} / {active.label}
                 </span>
                 <button
@@ -262,7 +262,7 @@ export function OrbitalShowcase() {
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <div className="aspect-[1475/950] max-h-[82vh] w-full bg-[#050507]">
+              <div className="aspect-[1475/950] max-h-[82vh] w-full bg-[#050507]/95">
                 <img src={active.image} alt={active.title} className="h-full w-full object-contain" />
               </div>
             </motion.div>
