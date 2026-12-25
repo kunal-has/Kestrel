@@ -913,6 +913,37 @@ fn show_rgb_lighting(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut
     draw_events_and_automations_drawer(ui, backend);
 }
 
+fn load_preset_into_active_slot(
+    backend: &mut BackendClient,
+    state: &mut LightingUiState,
+    active_profile: &LightingProfile,
+    is_off: bool,
+    mut loaded: LightingProfile,
+) {
+    let target_id = if is_off {
+        "slot-1".to_string()
+    } else {
+        active_profile.id.clone()
+    };
+    let target_name = backend
+        .lighting_store
+        .profiles
+        .iter()
+        .find(|p| p.id == target_id)
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| "Slot 1".to_string());
+    let preset_label = loaded.name.clone();
+    loaded.id = target_id.clone();
+    loaded.name = target_name.clone();
+    if is_off {
+        backend.lighting_store.set_active(&target_id);
+        backend.send(BackendCmd::SelectLightingProfile(target_id));
+    }
+    backend.lighting_store.update_slot(loaded.clone());
+    backend.send(BackendCmd::SaveLightingProfile(loaded));
+    state.preset_status = Some((format!("Loaded '{preset_label}' into {target_name}"), true));
+}
+
 fn draw_presets_panel(
     ui: &mut egui::Ui,
     backend: &mut BackendClient,
@@ -930,27 +961,13 @@ fn draw_presets_panel(
             .map(|(i, p)| (Some(i), p.name.as_str(), ""))
             .collect();
         if let Some(Some(idx)) = widgets::pill_grid(ui, &built_opts, None, 5) {
-            let mut loaded = builtins[idx].clone();
-            let target_id = if is_off {
-                "slot-1".to_string()
-            } else {
-                active_profile.id.clone()
-            };
-            let target_name = backend
-                .lighting_store
-                .profiles
-                .iter()
-                .find(|p| p.id == target_id)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| "Slot 1".to_string());
-            let preset_label = loaded.name.clone();
-            loaded.id = target_id.clone();
-            loaded.name = target_name.clone();
-            if is_off {
-                backend.send(BackendCmd::SelectLightingProfile(target_id));
-            }
-            backend.send(BackendCmd::SaveLightingProfile(loaded));
-            state.preset_status = Some((format!("Loaded '{preset_label}' into {target_name}"), true));
+            load_preset_into_active_slot(
+                backend,
+                state,
+                active_profile,
+                is_off,
+                builtins[idx].clone(),
+            );
         }
 
         ui.add_space(8.0);
@@ -1023,28 +1040,8 @@ fn draw_presets_panel(
                 presets_changed = true;
                 state.preset_status = Some((format!("Deleted preset '{}'", removed.name), true));
             }
-            if let Some(mut loaded) = load_preset {
-                let target_id = if is_off {
-                    "slot-1".to_string()
-                } else {
-                    active_profile.id.clone()
-                };
-                let target_name = backend
-                    .lighting_store
-                    .profiles
-                    .iter()
-                    .find(|p| p.id == target_id)
-                    .map(|p| p.name.clone())
-                    .unwrap_or_else(|| "Slot 1".to_string());
-                let preset_label = loaded.name.clone();
-                loaded.id = target_id.clone();
-                loaded.name = target_name.clone();
-                if is_off {
-                    backend.send(BackendCmd::SelectLightingProfile(target_id));
-                }
-                backend.send(BackendCmd::SaveLightingProfile(loaded));
-                state.preset_status =
-                    Some((format!("Loaded '{preset_label}' into {target_name}"), true));
+            if let Some(loaded) = load_preset {
+                load_preset_into_active_slot(backend, state, active_profile, is_off, loaded);
             }
         }
 
@@ -1190,8 +1187,7 @@ fn draw_zone_color_editor(
         }
         if state.per_zone && !is_spectrum_per_key {
             ui.add_space(8.0);
-            for z in 0..4 {
-                let c = profile.zones[z];
+            for (z, &c) in profile.zones.iter().enumerate() {
                 let active = state.selected_zone == z;
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(54.0, 24.0), Sense::click());
                 ui.painter().rect_filled(r, CornerRadius::same(3), BG_ELEVATED);
@@ -1768,7 +1764,7 @@ fn draw_events_and_automations_drawer(ui: &mut egui::Ui, backend: &mut BackendCl
             widgets::setting_row_w(
                 ui,
                 "Auto-Dim After Idle",
-                "Silky fade-out during inactivity with instant wake bloom",
+                "Fade keyboard lighting out during inactivity and wake on input",
                 310.0,
                 |ui| {
                     let opts = [
@@ -2039,8 +2035,7 @@ fn draw_wireframe_keyboard(
     let is_off_preview = profile.id == "off" || profile.brightness == 0;
     if !is_off_preview {
         let gw = rect.width() / 4.0;
-        for z in 0..4 {
-            let zc = zones[z];
+        for (z, &zc) in zones.iter().enumerate() {
             let glow_rect = Rect::from_min_max(
                 Pos2::new(rect.min.x + z as f32 * gw + 4.0, rect.min.y + 4.0),
                 Pos2::new(rect.min.x + (z + 1) as f32 * gw - 4.0, rect.max.y - 24.0),
@@ -2159,10 +2154,9 @@ fn draw_wireframe_keyboard(
         profile.effect,
         EffectKind::Static | EffectKind::HardwareNative
     );
-    for z in 0..4 {
+    for (z, &zc) in zones.iter().enumerate() {
         let zx0 = inner.min.x + z as f32 * zone_w + 3.0;
         let zx1 = inner.min.x + (z + 1) as f32 * zone_w - 3.0;
-        let zc = zones[z];
         let highlight = clickable
             && !is_spectrum_static
             && is_static_like

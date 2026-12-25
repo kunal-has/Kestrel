@@ -14,7 +14,32 @@ use std::sync::Arc;
 
 use eframe::egui;
 
+fn wait_for_parent_pid_exit() {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--wait-pid" {
+            if let Some(pid) = args.next().and_then(|s| s.parse::<u32>().ok()) {
+                #[cfg(windows)]
+                unsafe {
+                    use windows::Win32::Foundation::CloseHandle;
+                    use windows::Win32::System::Threading::{
+                        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+                    };
+                    if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+                        let _ = WaitForSingleObject(h, 5000);
+                        let _ = CloseHandle(h);
+                    }
+                }
+            }
+            break;
+        }
+    }
+}
+
 fn main() -> eframe::Result {
+    wait_for_parent_pid_exit();
+    updater::cleanup_previous_update_backup();
+
     // Enforce single running instance; focuses existing tray/main window if already launched.
     let _single_instance = match system::SingleInstanceGuard::acquire_or_focus_existing() {
         Some(g) => g,
@@ -45,11 +70,11 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
 
-    // Keep RAM minimal (<90 MB) & dGPU asleep in D3cold:
-    // - Zero MSAA / depth / stencil buffers (2D UI needs none)
-    // - DX12 ONLY (avoids loading Vulkan + OpenGL GPU driver ICDs into RAM)
-    // - LowPower iGPU preference + MemoryHints::MemoryUsage + compact 2048px atlas limit
-    // - Low-latency AutoVsync (1-frame swapchain queue = silky smooth, zero stutter)
+    // Keep GPU memory low and leave the discrete GPU in D3cold:
+    // - No MSAA, depth, or stencil attachments (2D UI only)
+    // - DX12 backend only (avoids loading Vulkan/OpenGL ICDs)
+    // - LowPower adapter preference with MemoryUsage hint and 2048px texture limit
+    // - AutoVsync with a 1-frame swapchain queue
     native_options.multisampling = 0;
     native_options.depth_buffer = 0;
     native_options.stencil_buffer = 0;

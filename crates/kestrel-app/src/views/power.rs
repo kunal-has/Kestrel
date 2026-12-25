@@ -1,9 +1,4 @@
-//! Power & Battery — Sculpted Matte Bento view:
-//! 1. Hero Card: Giant charge %, segmented battery cell gauge, 8-metric SetupAPI telemetry grid,
-//!    and live wattage sparkline
-//! 2. Adaptive Charge & USB Controls (`Normal / Conservation / Rapid` OR ThinkPad `Start / Stop %`
-//!    thresholds, `Always-On USB`, `Flip to Boot`)
-//! 3. Optional AC / Battery Automation Rules.
+//! Power & Battery view: battery telemetry, charge limits, USB power, and AC/battery rules.
 
 use eframe::egui;
 use hw_core::{ChargeMode, ThermalMode, ThinkPadChargeThresholds};
@@ -19,7 +14,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
     let thermal_tier = features.thermal_control_tier;
     let bat = backend.telemetry.as_ref().map(|t| t.battery.clone());
 
-    let sub = if let Some(ref b) = bat.as_ref().filter(|b| b.present) {
+    let sub = if let Some(b) = bat.as_ref().filter(|b| b.present) {
         if b.ac_connected {
             if b.charging {
                 "AC Connected · Charging"
@@ -36,7 +31,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
     // 1. Hero Battery Telemetry Bento Card
     theme::hero_card(ui, Some(ACCENT_OK), |ui| {
         theme::bento_header(ui, "Power & Battery", sub, |ui| {
-            if let Some(ref b) = bat.as_ref().filter(|b| b.present) {
+            if let Some(b) = bat.as_ref().filter(|b| b.present) {
                 if let Some(mins) =
                     b.estimated_minutes_remaining.filter(|&m| m > 0 && !b.ac_connected)
                 {
@@ -369,16 +364,9 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                 );
                 cols[0].add_space(4.0);
                 cols[0].horizontal_wrapped(|ui| {
-                    for m in [
-                        ThermalMode::Quiet,
-                        ThermalMode::Balanced,
-                        ThermalMode::Performance,
-                    ] {
+                    for (m, lbl) in thermal_tier.mode_options() {
                         if ui
-                            .selectable_label(
-                                backend.power_rules.on_ac.thermal_mode == m,
-                                thermal_tier.mode_label(m),
-                            )
+                            .selectable_label(backend.power_rules.on_ac.thermal_mode == m, lbl)
                             .clicked()
                         {
                             backend.power_rules.on_ac.thermal_mode = m;

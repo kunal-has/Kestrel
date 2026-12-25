@@ -3,6 +3,7 @@
 //! conflicting Lenovo services & `\Lenovo\` scheduled tasks), and power/sleep/shutdown safety hooks.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI8, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use hw_core::{
@@ -17,6 +18,8 @@ const AUTOSTART_TASK_NAME: &str = "KestrelAutostart";
 static SAFETY_FAN: OnceLock<Arc<dyn FanController>> = OnceLock::new();
 static ON_RESUME_CB: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
 static ON_POWER_CHANGE_CB: OnceLock<Arc<dyn Fn(bool) + Send + Sync>> = OnceLock::new();
+/// `-1` = unknown, `0` = on battery, `1` = on AC adapter.
+static LAST_AC_STATE: AtomicI8 = AtomicI8::new(-1);
 
 pub const MANAGED_SERVICES: &[(&str, &str)] = &[
     ("LenovoVantageService", "Lenovo Vantage Service"),
@@ -224,7 +227,7 @@ pub fn set_display_refresh_rate(_target_hz: u32) -> Result<u32, String> {
     Err("Windows only".to_string())
 }
 
-/* ==================== Windows Dynamic Lighting ==================== */
+// Windows Dynamic Lighting registry toggle
 
 #[cfg(windows)]
 pub fn get_windows_dynamic_lighting() -> bool {
@@ -283,7 +286,7 @@ pub fn set_windows_dynamic_lighting(enabled: bool) -> Result<bool, String> {
     Ok(enabled)
 }
 
-/* ==================== Task Scheduler Autostart (Admin) ==================== */
+// Task Scheduler autostart (elevated, --minimized)
 
 pub fn is_autostart_enabled() -> bool {
     let Ok(out) = silent_command("schtasks.exe")
@@ -339,7 +342,7 @@ pub fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
     Ok(true)
 }
 
-/* ==================== Conflict Guard (Services & \Lenovo\ Tasks) ==================== */
+// Conflicting OEM services and \Lenovo\ scheduled tasks
 
 #[derive(Debug, Clone)]
 struct SavedServiceState {
@@ -522,7 +525,7 @@ fn query_start_type(service_name: &str) -> Option<String> {
     None
 }
 
-/* ==================== Fail-Safe BIOS Auto Restore Hooks ==================== */
+// Sleep, shutdown, and power-source broadcast hooks
 
 pub fn restore_bios_auto_blocking(fan_controller: &Arc<dyn FanController>) {
     if !fan_controller.is_supported() {
@@ -561,6 +564,36 @@ pub fn spawn_ctrl_c_safety_listener(rt: &tokio::runtime::Handle, fan_controller:
     });
 }
 
+/// Reads the live AC adapter state directly from Win32 `GetSystemPowerStatus`.
+#[cfg(windows)]
+pub fn is_ac_power_connected() -> Option<bool> {
+    let mut sps = windows::Win32::System::Power::SYSTEM_POWER_STATUS::default();
+    if unsafe { windows::Win32::System::Power::GetSystemPowerStatus(&mut sps) }.is_ok()
+        && sps.ACLineStatus != 255
+    {
+        Some(sps.ACLineStatus == 1)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+pub fn is_ac_power_connected() -> Option<bool> {
+    None
+}
+
+/// Deduplicated AC↔Battery state transition dispatcher shared between the Win32
+/// `WM_POWERBROADCAST` window and the 1 Hz telemetry poller fallback.
+pub fn notify_ac_state_change(on_ac: bool) {
+    let next = if on_ac { 1i8 } else { 0i8 };
+    let prev = LAST_AC_STATE.swap(next, Ordering::SeqCst);
+    if prev != -1 && prev != next {
+        if let Some(cb) = ON_POWER_CHANGE_CB.get() {
+            cb(on_ac);
+        }
+    }
+}
+
 pub fn spawn_power_shutdown_listener(
     fan_controller: Arc<dyn FanController>,
     on_resume: Arc<dyn Fn() + Send + Sync>,
@@ -569,6 +602,10 @@ pub fn spawn_power_shutdown_listener(
     let _ = SAFETY_FAN.set(fan_controller);
     let _ = ON_RESUME_CB.set(on_resume);
     let _ = ON_POWER_CHANGE_CB.set(on_power_change);
+
+    if let Some(ac) = is_ac_power_connected() {
+        LAST_AC_STATE.store(if ac { 1 } else { 0 }, Ordering::SeqCst);
+    }
 
     #[cfg(windows)]
     {
@@ -581,15 +618,23 @@ pub fn spawn_power_shutdown_listener(
 #[cfg(windows)]
 fn run_win32_power_loop() {
     use std::iter::once;
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
+    use windows::core::{GUID, PCWSTR};
+    use windows::Win32::Foundation::{HANDLE, HINSTANCE, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::Power::{
+        RegisterPowerSettingNotification, UnregisterPowerSettingNotification,
+        POWERBROADCAST_SETTING,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
-        TranslateMessage, HWND_MESSAGE, MSG, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC,
-        PBT_APMRESUMESUSPEND, PBT_APMSUSPEND, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ENDSESSION,
-        WM_POWERBROADCAST, WM_QUERYENDSESSION, WNDCLASSW,
+        TranslateMessage, DEVICE_NOTIFY_WINDOW_HANDLE, MSG, PBT_APMPOWERSTATUSCHANGE,
+        PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE,
+        WINDOW_EX_STYLE, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUERYENDSESSION, WNDCLASSW,
+        WS_OVERLAPPED,
     };
+
+    // Official Microsoft GUID_ACDC_POWER_SOURCE ({5D3E9A59-E9D5-4B00-A6BD-FF34FF516548}).
+    const GUID_ACDC_POWER_SOURCE: GUID = GUID::from_u128(0x5d3e_9a59_e9d5_4b00_a6bd_ff34_ff51_6548);
 
     unsafe extern "system" fn wnd_proc(
         hwnd: windows::Win32::Foundation::HWND,
@@ -609,13 +654,18 @@ fn run_win32_power_loop() {
                     if let Some(cb) = ON_RESUME_CB.get() {
                         cb();
                     }
+                } else if event == PBT_POWERSETTINGCHANGE && lparam.0 != 0 {
+                    let pbs = lparam.0 as *const POWERBROADCAST_SETTING;
+                    if (*pbs).PowerSetting == GUID_ACDC_POWER_SOURCE && (*pbs).DataLength >= 4 {
+                        // 0 = PoAc (AC plugged in), 1 = PoDc (Battery), 2 = PoHot (UPS/Short-term)
+                        let src = std::ptr::read_unaligned(
+                            std::ptr::addr_of!((*pbs).Data).cast::<u32>(),
+                        );
+                        notify_ac_state_change(src == 0);
+                    }
                 } else if event == PBT_APMPOWERSTATUSCHANGE {
-                    let mut sps = windows::Win32::System::Power::SYSTEM_POWER_STATUS::default();
-                    if windows::Win32::System::Power::GetSystemPowerStatus(&mut sps).is_ok() {
-                        let on_ac = sps.ACLineStatus == 1;
-                        if let Some(cb) = ON_POWER_CHANGE_CB.get() {
-                            cb(on_ac);
-                        }
+                    if let Some(on_ac) = is_ac_power_connected() {
+                        notify_ac_state_change(on_ac);
                     }
                 }
                 LRESULT(1)
@@ -643,26 +693,37 @@ fn run_win32_power_loop() {
             ..Default::default()
         };
         let _ = RegisterClassW(&wc);
-        let Ok(_hwnd) = CreateWindowExW(
+        // Must be a hidden top-level window rather than HWND_MESSAGE so Windows
+        // delivers WM_POWERBROADCAST and WM_ENDSESSION broadcasts.
+        let Ok(hwnd) = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             PCWSTR(class_name.as_ptr()),
             PCWSTR(title.as_ptr()),
-            WINDOW_STYLE(0),
+            WS_OVERLAPPED,
             0,
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
+            None,
             None,
             Some(HINSTANCE(hmodule.0)),
             None,
         ) else {
             return;
         };
+        let power_reg = RegisterPowerSettingNotification(
+            HANDLE(hwnd.0),
+            &GUID_ACDC_POWER_SOURCE,
+            DEVICE_NOTIFY_WINDOW_HANDLE,
+        )
+        .ok();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+        if let Some(h) = power_reg {
+            let _ = UnregisterPowerSettingNotification(h);
         }
     }
 }

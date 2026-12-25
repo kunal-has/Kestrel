@@ -1,4 +1,4 @@
-//! Sculpted Matte Bento animated custom vector widgets:
+//! Custom vector UI widgets (dials, sparklines, switches, segmented controls, and card decks).
 //! - Rotating-hover 4-point star emblem (`paint_star_emblem`, `star_action_capsule`)
 //! - Smoothly animated **Overlapping Stacked Card Deck** (`stacked_deck`) with ZERO text clipping
 //! - Interactive hover-fanning **Layered Swatch Card** (`fanned_swatch_card`) with ambient glow
@@ -419,10 +419,7 @@ pub struct DeckItem<'a, T: Copy> {
     pub accent: Color32,
 }
 
-/// Renders the signature **Animated Overlapping Stacked Card Deck**:
-/// - Smoothly animates card heights, color morphs, and hover lift (`0.20s`)
-/// - ZERO text clipping: the expanded chalk-platinum active card sits cleanly ABOVE the card
-///   below it with breathing space, while inactive cards subtly layer their sculpted matte edges!
+/// Renders the vertical stacked selector deck with smooth height transitions on selection.
 pub fn stacked_deck<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     id_salt: &str,
@@ -450,14 +447,12 @@ pub fn stacked_deck<T: Copy + PartialEq>(
         act_ts.push(t);
     }
 
-    // Compute exact vertical geometry — active card NEVER overlaps the title of the card below it!
+    // Compute vertical geometry so the expanded active card keeps a 6px gap below it.
     let mut rects: Vec<Rect> = Vec::with_capacity(n);
     let mut cursor_y = 0.0f32;
-    for i in 0..n {
-        let t = act_ts[i];
+    for &t in &act_ts {
         let h = egui::lerp(inactive_h..=active_h, t);
         rects.push(Rect::from_min_size(Pos2::new(0.0, cursor_y), Vec2::new(width, h)));
-        // Inactive cards subtly layer by `overlap_inactive`; active card gets clean `+6px` gap below!
         let step_delta = egui::lerp((h - overlap_inactive)..=(h + 6.0), t);
         cursor_y += step_delta;
     }

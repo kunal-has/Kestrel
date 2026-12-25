@@ -1,29 +1,26 @@
-//! Kestrel "Sculpted Matte Bento" design system:
-//! Deep obsidian-graphite tonal hierarchy with whisper-thin matte borders (zero harsh white lines),
-//! chalk-platinum active surfaces with obsidian ink contrast, full-width architectural bento alignment,
-//! and surgical semantic hardware accents.
+//! UI color palette, typography, and card container primitives.
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect, Stroke,
     TextStyle, Visuals,
 };
 
-// Sculpted Matte Bento Tonal Surface Hierarchy (distinct matte elevation steps)
-pub const BG_SHELL: Color32 = Color32::from_rgb(0x0D, 0x0F, 0x13); // Deep matte obsidian floor
-pub const BG_INSET: Color32 = Color32::from_rgb(0x12, 0x15, 0x1C); // Recessed graph / keyboard bed
-pub const BG_RAIL: Color32 = Color32::from_rgb(0x17, 0x1A, 0x22); // Floating icon pill dock
-pub const BG_CARD: Color32 = Color32::from_rgb(0x19, 0x1D, 0x26); // Primary bento card
-pub const BG_CARD_ALT: Color32 = Color32::from_rgb(0x1F, 0x24, 0x2F); // Elevated focal hero card
-pub const BG_ELEVATED: Color32 = Color32::from_rgb(0x26, 0x2C, 0x38); // Elevated control / pill
+// Surface elevation palette
+pub const BG_SHELL: Color32 = Color32::from_rgb(0x0D, 0x0F, 0x13);
+pub const BG_INSET: Color32 = Color32::from_rgb(0x12, 0x15, 0x1C);
+pub const BG_RAIL: Color32 = Color32::from_rgb(0x17, 0x1A, 0x22);
+pub const BG_CARD: Color32 = Color32::from_rgb(0x19, 0x1D, 0x26);
+pub const BG_CARD_ALT: Color32 = Color32::from_rgb(0x1F, 0x24, 0x2F);
+pub const BG_ELEVATED: Color32 = Color32::from_rgb(0x26, 0x2C, 0x38);
 pub const BG_HOVER: Color32 = Color32::from_rgb(0x2F, 0x36, 0x45);
 
-// Signature High-Contrast Chalk-Platinum Active Surface
+// High-contrast light surface for active controls
 pub const SURFACE_LIGHT: Color32 = Color32::from_rgb(0xE2, 0xE5, 0xEC);
 pub const SURFACE_LIGHT_HOVER: Color32 = Color32::from_rgb(0xEE, 0xF0, 0xF6);
 pub const TEXT_ON_LIGHT: Color32 = Color32::from_rgb(0x10, 0x12, 0x18);
 pub const TEXT_ON_LIGHT_MUTED: Color32 = Color32::from_rgb(0x4E, 0x55, 0x66);
 
-// Stacked Deck Stepped Matte Graphite Greys
+// Stacked deck elevation stops
 pub const DECK_STEP_0: Color32 = Color32::from_rgb(0x23, 0x28, 0x33);
 pub const DECK_STEP_1: Color32 = Color32::from_rgb(0x2C, 0x32, 0x40);
 pub const DECK_STEP_2: Color32 = Color32::from_rgb(0x36, 0x3D, 0x4E);

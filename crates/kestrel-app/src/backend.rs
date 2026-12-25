@@ -47,11 +47,12 @@ use parking_lot::RwLock;
 use tokio::sync::broadcast;
 
 use crate::system::{
-    get_windows_dynamic_lighting, install_panic_safety_hook, is_autostart_enabled,
-    is_process_elevated, list_lenovo_scheduled_tasks, query_display_capabilities,
-    restore_bios_auto_blocking, set_autostart_enabled, set_display_refresh_rate,
-    set_scheduled_task_enabled, set_windows_dynamic_lighting, spawn_ctrl_c_safety_listener,
-    spawn_power_shutdown_listener, ServiceManager,
+    get_windows_dynamic_lighting, install_panic_safety_hook, is_ac_power_connected,
+    is_autostart_enabled, is_process_elevated, list_lenovo_scheduled_tasks,
+    notify_ac_state_change, query_display_capabilities, restore_bios_auto_blocking,
+    set_autostart_enabled, set_display_refresh_rate, set_scheduled_task_enabled,
+    set_windows_dynamic_lighting, spawn_ctrl_c_safety_listener, spawn_power_shutdown_listener,
+    ServiceManager,
 };
 use crate::updater::{
     check_latest_release, download_and_install, load_updater_config, save_updater_config,
@@ -103,29 +104,32 @@ pub enum BackendCmd {
     CheckForUpdates,
     InstallUpdate(ReleaseInfo),
     SaveUpdaterConfig(UpdaterConfig),
-    RestoreFansAndQuit,
+    RestoreFansAndQuit(Option<Sender<()>>),
+}
+
+#[derive(Debug, Clone)]
+pub struct ReadyPayload {
+    pub report: ProbeReport,
+    pub display: DisplayConfig,
+    pub fan_status: FanEngineStatus,
+    pub lighting_store: LightingStore,
+    pub white_level: WhiteBacklightLevel,
+    pub power_rules: PowerRules,
+    pub smart_key_action: SmartKeyAction,
+    pub autostart: bool,
+    pub dynamic_lighting: bool,
+    pub services: Vec<ServiceStatus>,
+    pub tasks: Vec<ScheduledTaskStatus>,
+    pub fn_ctrl_swap: Option<bool>,
+    pub thinkpad_always_on_usb: Option<bool>,
+    pub thinkpad_fn_lock: Option<bool>,
+    pub thinkpad_flip_to_boot: Option<bool>,
+    pub thinkpad_thresholds: Option<ThinkPadChargeThresholds>,
 }
 
 #[derive(Debug, Clone)]
 pub enum BackendEvent {
-    Ready {
-        report: ProbeReport,
-        display: DisplayConfig,
-        fan_status: FanEngineStatus,
-        lighting_store: LightingStore,
-        white_level: WhiteBacklightLevel,
-        power_rules: PowerRules,
-        smart_key_action: SmartKeyAction,
-        autostart: bool,
-        dynamic_lighting: bool,
-        services: Vec<ServiceStatus>,
-        tasks: Vec<ScheduledTaskStatus>,
-        fn_ctrl_swap: Option<bool>,
-        thinkpad_always_on_usb: Option<bool>,
-        thinkpad_fn_lock: Option<bool>,
-        thinkpad_flip_to_boot: Option<bool>,
-        thinkpad_thresholds: Option<ThinkPadChargeThresholds>,
-    },
+    Ready(Box<ReadyPayload>),
     ThinkPadFlagsUpdated {
         always_on_usb: Option<bool>,
         fn_lock: Option<bool>,
@@ -149,7 +153,7 @@ pub enum BackendEvent {
     AutostartUpdated(bool),
     DynamicLightingUpdated(bool),
     DiagnosticResult(DiagnosticTestResult),
-    ProbeRefreshed(ProbeReport),
+    ProbeRefreshed(Box<ProbeReport>),
     FanPayloadUpdated(Vec<u8>),
     UpdateStatusChanged(UpdateStatus),
     UpdaterConfigUpdated(UpdaterConfig),
@@ -183,9 +187,6 @@ pub struct BackendClient {
     pub diag_results: Vec<DiagnosticTestResult>,
     pub event_logs: VecDeque<ProbeLogEntry>,
     pub cpu_temp_hist: VecDeque<f32>,
-    pub gpu_temp_hist: VecDeque<f32>,
-    pub gpu_power_hist: VecDeque<f32>,
-    pub fan1_rpm_hist: VecDeque<f32>,
     pub bat_watt_hist: VecDeque<f32>,
     pub active_thermal_mode: ThermalMode,
     pub updater_config: UpdaterConfig,
@@ -250,9 +251,6 @@ impl BackendClient {
             diag_results: Vec::new(),
             event_logs: VecDeque::with_capacity(200),
             cpu_temp_hist: VecDeque::with_capacity(64),
-            gpu_temp_hist: VecDeque::with_capacity(64),
-            gpu_power_hist: VecDeque::with_capacity(64),
-            fan1_rpm_hist: VecDeque::with_capacity(64),
             bat_watt_hist: VecDeque::with_capacity(64),
             active_thermal_mode: ThermalMode::Balanced,
             updater_config: load_updater_config(),
@@ -271,28 +269,36 @@ impl BackendClient {
         let _ = self.cmd_tx.send(cmd);
     }
 
+    /// Requests fan restoration and backend shutdown, waiting up to 800 ms for completion.
+    pub fn shutdown_and_wait(&self) {
+        let (tx, rx) = mpsc::channel();
+        let _ = self.cmd_tx.send(BackendCmd::RestoreFansAndQuit(Some(tx)));
+        let _ = rx.recv_timeout(Duration::from_millis(800));
+    }
+
     pub fn drain_events(&mut self) -> bool {
         let mut toggle_window = false;
         while let Ok(ev) = self.evt_rx.try_recv() {
             match ev {
-                BackendEvent::Ready {
-                    report,
-                    display,
-                    fan_status,
-                    lighting_store,
-                    white_level,
-                    power_rules,
-                    smart_key_action,
-                    autostart,
-                    dynamic_lighting,
-                    services,
-                    tasks,
-                    fn_ctrl_swap,
-                    thinkpad_always_on_usb,
-                    thinkpad_fn_lock,
-                    thinkpad_flip_to_boot,
-                    thinkpad_thresholds,
-                } => {
+                BackendEvent::Ready(payload) => {
+                    let ReadyPayload {
+                        report,
+                        display,
+                        fan_status,
+                        lighting_store,
+                        white_level,
+                        power_rules,
+                        smart_key_action,
+                        autostart,
+                        dynamic_lighting,
+                        services,
+                        tasks,
+                        fn_ctrl_swap,
+                        thinkpad_always_on_usb,
+                        thinkpad_fn_lock,
+                        thinkpad_flip_to_boot,
+                        thinkpad_thresholds,
+                    } = *payload;
                     for l in &report.probe_logs {
                         push_bounded(&mut self.event_logs, l.clone(), 200);
                     }
@@ -341,15 +347,6 @@ impl BackendClient {
                     self.active_thermal_mode = snap.thermal_mode;
                     if let Some(t) = snap.cpu_temp_c {
                         push_bounded(&mut self.cpu_temp_hist, t, 60);
-                    }
-                    if let Some(t) = snap.gpu_temp_c {
-                        push_bounded(&mut self.gpu_temp_hist, t, 60);
-                    }
-                    if let Some(w) = snap.gpu_power_watts {
-                        push_bounded(&mut self.gpu_power_hist, w, 60);
-                    }
-                    if let Some(&rpm) = snap.fan_rpms.first() {
-                        push_bounded(&mut self.fan1_rpm_hist, rpm as f32, 60);
                     }
                     if let Some(w) = snap.battery.charge_rate_watts {
                         push_bounded(&mut self.bat_watt_hist, w, 60);
@@ -409,7 +406,7 @@ impl BackendClient {
                     for l in &rep.probe_logs {
                         push_bounded(&mut self.event_logs, l.clone(), 200);
                     }
-                    self.report = rep;
+                    self.report = *rep;
                 }
                 BackendEvent::FanPayloadUpdated(bytes) => {
                     self.report.last_fan_table_payload = Some(bytes);
@@ -452,6 +449,74 @@ fn push_bounded<T>(q: &mut VecDeque<T>, item: T, max_len: usize) {
 fn emit(tx: &Sender<BackendEvent>, ctx: &eframe::egui::Context, ev: BackendEvent) {
     let _ = tx.send(ev);
     ctx.request_repaint();
+}
+
+/// Applies the optional Fn + Q -> lighting slot mapping and triggers the thermal-mode pulse.
+fn sync_lighting_for_thermal_mode(
+    store: &RwLock<LightingStore>,
+    mode: ThermalMode,
+    actor: &LightingActorHandle,
+    tx: &Sender<BackendEvent>,
+    ctx: &eframe::egui::Context,
+) {
+    let synced = {
+        let mut st = store.write();
+        if st.settings.automations.sync_fn_q {
+            let mapped = match mode {
+                ThermalMode::Quiet => st.settings.automations.fn_q_quiet,
+                ThermalMode::Balanced => st.settings.automations.fn_q_balanced,
+                ThermalMode::Performance => st.settings.automations.fn_q_performance,
+                ThermalMode::Custom => None,
+            };
+            mapped.map(|slot_num| {
+                let target_id = if slot_num == 0 {
+                    "off".to_string()
+                } else {
+                    format!("slot-{}", slot_num.clamp(1, 4))
+                };
+                let active = st.set_active(&target_id);
+                let _ = save_lighting_store(&st);
+                (st.clone(), active)
+            })
+        } else {
+            None
+        }
+    };
+    if let Some((copy, active)) = synced {
+        actor.set_profile(active);
+        emit(tx, ctx, BackendEvent::LightingStoreUpdated(copy));
+    }
+
+    let [r, g, b] = mode.accent_rgb();
+    actor.ec_settle_and_pulse(SystemEventOverlayKind::FnQMode, Some(RgbColor::new(r, g, b)));
+}
+
+/// Advances the quick lighting slot ring once per 320ms debounce window across WMI & HID listeners.
+/// Returns the new slot's display name if the slot was advanced.
+fn cycle_lighting_slot_debounced(
+    debounce: &parking_lot::Mutex<Option<std::time::Instant>>,
+    store: &RwLock<LightingStore>,
+    actor: &LightingActorHandle,
+    tx: &Sender<BackendEvent>,
+    ctx: &eframe::egui::Context,
+) -> Option<String> {
+    {
+        let mut guard = debounce.lock();
+        if guard.is_some_and(|t| t.elapsed() < Duration::from_millis(320)) {
+            return None;
+        }
+        *guard = Some(std::time::Instant::now());
+    }
+    let (copy, next_p) = {
+        let mut st = store.write();
+        let next_p = st.cycle_quick_slot();
+        let _ = save_lighting_store(&st);
+        (st.clone(), next_p)
+    };
+    let slot_name = next_p.name.clone();
+    actor.set_profile_from_fn_space(next_p);
+    emit(tx, ctx, BackendEvent::LightingStoreUpdated(copy));
+    Some(slot_name)
 }
 
 fn find_profiles_dir() -> PathBuf {
@@ -634,7 +699,10 @@ async fn probe_all() -> (ProbedSystem, LightingStore, WhiteBacklightLevel, Think
         ));
         wmi_fan_ref = Some(Arc::clone(&wf));
         wf
-    } else if energydrv_status.reachable && energydrv_status.fan_fallback_supported {
+    } else if energydrv_status.reachable
+        && energydrv_status.fan_fallback_supported
+        && thermal_tier != ThermalControlTier::EnergyDrvIts
+    {
         Arc::new(EnergyDrvFanController::new(true))
     } else if ec_status.pawnio_present && ec_status.write_enabled {
         Arc::new(PawnIoEcFanController::new(
@@ -873,6 +941,8 @@ fn run_backend_thread(
 ) {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
+        .max_blocking_threads(2)
+        .thread_stack_size(512 * 1024)
         .enable_all()
         .build()
         .expect("Failed to start Tokio runtime");
@@ -910,12 +980,16 @@ fn run_backend_thread(
 
     // Power/sleep/shutdown safety + AC wave overlay listener + Battery lighting automation.
     let fan_engine_res = Arc::clone(&fan_engine);
+    let fan_engine_pwr = Arc::clone(&fan_engine);
     let rt_res = rt_handle.clone();
     let actor_res = sys.lighting_actor.clone();
     let actor_pwr = sys.lighting_actor.clone();
     let store_pwr = Arc::clone(&store_state);
     let rules_pwr = Arc::clone(&power_rules);
     let thermal_pwr = Arc::clone(&sys.thermal);
+    let display_state_shared: Arc<RwLock<DisplayConfig>> =
+        Arc::new(RwLock::new(DisplayConfig::default()));
+    let display_pwr = Arc::clone(&display_state_shared);
     let tx_pwr = evt_tx.clone();
     let ctx_pwr = ctx.clone();
 
@@ -988,19 +1062,35 @@ fn run_backend_thread(
             if rules.enabled {
                 let target = if on_ac { &rules.on_ac } else { &rules.on_battery };
                 let th = Arc::clone(&thermal_pwr);
+                let fe = Arc::clone(&fan_engine_pwr);
+                let disp = Arc::clone(&display_pwr);
                 let mode = target.thermal_mode;
+                let target_hz = target.refresh_rate_hz;
                 let tx2 = tx_pwr.clone();
                 let ctx2 = ctx_pwr.clone();
                 std::thread::spawn(move || {
-                    if let Ok(rt2) = tokio::runtime::Builder::new_current_thread().build() {
+                    if let Ok(rt2) = tokio::runtime::Builder::new_current_thread()
+                        .enable_time()
+                        .build()
+                    {
                         if let Ok(m) = rt2.block_on(th.set_mode(mode)) {
                             emit(&tx2, &ctx2, BackendEvent::ThermalModeChanged(m));
+                            if m == ThermalMode::Custom {
+                                let _ = rt2.block_on(fe.reapply_custom_curve_if_active());
+                            }
+                        }
+                    }
+                    if let Some(hz) = target_hz {
+                        if let Ok(actual_hz) = set_display_refresh_rate(hz) {
+                            let updated = {
+                                let mut d = disp.write();
+                                d.current_refresh_hz = Some(actual_hz);
+                                d.clone()
+                            };
+                            emit(&tx2, &ctx2, BackendEvent::DisplayUpdated(updated));
                         }
                     }
                 });
-                if let Some(hz) = target.refresh_rate_hz {
-                    let _ = set_display_refresh_rate(hz);
-                }
             }
         }),
     );
@@ -1015,38 +1105,7 @@ fn run_backend_thread(
         let ctx_fnq = ctx.clone();
         rt_handle.spawn(async move {
             while let Ok(ev) = fnq_rx.recv().await {
-                let synced = {
-                    let mut st = store_fnq.write();
-                    if st.settings.automations.sync_fn_q {
-                        let mapped = match ev.mode {
-                            ThermalMode::Quiet => st.settings.automations.fn_q_quiet,
-                            ThermalMode::Balanced => st.settings.automations.fn_q_balanced,
-                            ThermalMode::Performance => st.settings.automations.fn_q_performance,
-                            ThermalMode::Custom => None,
-                        };
-                        if let Some(slot_num) = mapped {
-                            let target_id = if slot_num == 0 {
-                                "off".to_string()
-                            } else {
-                                format!("slot-{}", slot_num.clamp(1, 4))
-                            };
-                            let active = st.set_active(&target_id);
-                            let _ = save_lighting_store(&st);
-                            Some((st.clone(), active))
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                };
-                if let Some((copy, active)) = synced {
-                    actor_fnq.set_profile(active);
-                    emit(&tx_fnq, &ctx_fnq, BackendEvent::LightingStoreUpdated(copy));
-                }
-
-                let [r, g, b] = ev.mode.accent_rgb();
-                actor_fnq.ec_settle_and_pulse(SystemEventOverlayKind::FnQMode, Some(RgbColor::new(r, g, b)));
+                sync_lighting_for_thermal_mode(&store_fnq, ev.mode, &actor_fnq, &tx_fnq, &ctx_fnq);
                 emit(&tx_fnq, &ctx_fnq, BackendEvent::FnQEvent(ev));
             }
         });
@@ -1069,27 +1128,13 @@ fn run_backend_thread(
         let ctx_hw = ctx.clone();
         rt_handle.spawn(async move {
             while let Ok(reason) = hw_fn_rx.recv().await {
-                let should_cycle = {
-                    let mut guard = debounce_hw.lock();
-                    let debounced =
-                        guard.is_some_and(|t| t.elapsed() < Duration::from_millis(320));
-                    if !debounced {
-                        *guard = Some(std::time::Instant::now());
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if should_cycle {
-                    let (copy, next_p) = {
-                        let mut st = store_hw.write();
-                        let next_p = st.cycle_quick_slot();
-                        let _ = save_lighting_store(&st);
-                        (st.clone(), next_p)
-                    };
-                    let slot_name = next_p.name.clone();
-                    actor_hw.set_profile_from_fn_space(next_p);
-                    emit(&tx_hw, &ctx_hw, BackendEvent::LightingStoreUpdated(copy));
+                if let Some(slot_name) = cycle_lighting_slot_debounced(
+                    &debounce_hw,
+                    &store_hw,
+                    &actor_hw,
+                    &tx_hw,
+                    &ctx_hw,
+                ) {
                     emit(
                         &tx_hw,
                         &ctx_hw,
@@ -1165,27 +1210,13 @@ fn run_backend_thread(
                 ev.matched_fn_space = is_fn_space;
 
                 if is_fn_space {
-                    let should_cycle = {
-                        let mut guard = debounce_ut.lock();
-                        let debounced =
-                            guard.is_some_and(|t| t.elapsed() < Duration::from_millis(320));
-                        if !debounced {
-                            *guard = Some(std::time::Instant::now());
-                            true
-                        } else {
-                            false
-                        }
-                    };
-                    if should_cycle {
-                        let (copy, next_p) = {
-                            let mut st = store_ut.write();
-                            let next_p = st.cycle_quick_slot();
-                            let _ = save_lighting_store(&st);
-                            (st.clone(), next_p)
-                        };
-                        actor_ut.set_profile_from_fn_space(next_p);
-                        emit(&tx_ut, &ctx_ut, BackendEvent::LightingStoreUpdated(copy));
-                    }
+                    let _ = cycle_lighting_slot_debounced(
+                        &debounce_ut,
+                        &store_ut,
+                        &actor_ut,
+                        &tx_ut,
+                        &ctx_ut,
+                    );
                 } else if ev.matched_smart_key {
                     let action = *sk.read();
                     match action {
@@ -1212,15 +1243,8 @@ fn run_backend_thread(
         });
     }
 
-    // Spawn closed-loop fan monitor (500ms).
-    let tx_fan = evt_tx.clone();
-    let ctx_fan = ctx.clone();
-    fan_engine.spawn_loop(&rt_handle, move |fs| {
-        emit(&tx_fan, &ctx_fan, BackendEvent::FanStatus(fs));
-    });
-
     // Forward live lighting frames cleanly at up to 60 Hz ONLY when window is visible
-    // and the lighting actor actually emitted a changed frame (zero jitter, 0% hidden CPU).
+    // and the lighting actor actually emitted a changed frame (0% hidden UI CPU).
     let mut frame_rx = sys.lighting_actor.subscribe_frames();
     let tx_lf = evt_tx.clone();
     let ctx_lf = ctx.clone();
@@ -1265,11 +1289,38 @@ fn run_backend_thread(
     let init_tasks = list_lenovo_scheduled_tasks();
     let init_autostart = is_autostart_enabled();
     let init_dyn = get_windows_dynamic_lighting();
+    *display_state_shared.write() = init_display.clone();
+
+    // If Power Source Automation is enabled, apply the matching AC/Battery rule once on startup.
+    {
+        let startup_rules = power_rules.read().clone();
+        if startup_rules.enabled {
+            if let Some(on_ac) = is_ac_power_connected() {
+                let target = if on_ac {
+                    &startup_rules.on_ac
+                } else {
+                    &startup_rules.on_battery
+                };
+                if let Ok(m) = rt.block_on(sys.thermal.set_mode(target.thermal_mode)) {
+                    emit(&evt_tx, &ctx, BackendEvent::ThermalModeChanged(m));
+                    if m == ThermalMode::Custom {
+                        let _ = rt.block_on(fan_engine.reapply_custom_curve_if_active());
+                    }
+                }
+                if let Some(hz) = target.refresh_rate_hz {
+                    if let Ok(actual_hz) = set_display_refresh_rate(hz) {
+                        init_display.current_refresh_hz = Some(actual_hz);
+                        *display_state_shared.write() = init_display.clone();
+                    }
+                }
+            }
+        }
+    }
 
     emit(
         &evt_tx,
         &ctx,
-        BackendEvent::Ready {
+        BackendEvent::Ready(Box::new(ReadyPayload {
             report: sys.report.clone(),
             display: init_display.clone(),
             fan_status: fan_engine.status(),
@@ -1286,15 +1337,20 @@ fn run_backend_thread(
             thinkpad_fn_lock: tp_flags.fn_lock,
             thinkpad_flip_to_boot: tp_flags.flip_to_boot,
             thinkpad_thresholds: tp_flags.thresholds,
-        },
+        })),
     );
 
-    // Dedicated 1000ms COM-initialized telemetry thread (`COINIT_MULTITHREADED`)
+    // Dedicated single-source COM telemetry thread (feeds UI, lighting actor, and FanEngine
+    // without spawning a second 500ms WMI polling loop).
     let tel_caps = sys.telemetry_caps;
     let bat_prov = sys.battery.clone();
     let th_tel = Arc::clone(&sys.thermal);
     let actor_tel = sys.lighting_actor.clone();
     let store_tel = Arc::clone(&store_state);
+    let fan_tel = Arc::clone(&fan_engine);
+    let vis_tel = Arc::clone(&ui_visible);
+    let bat_flags_dirty = Arc::new(AtomicBool::new(true));
+    let bat_flags_dirty_tel = Arc::clone(&bat_flags_dirty);
     let has_wmi_fnq_events = sys.report.device.features.thermal_mode_events;
     let tx_tel = evt_tx.clone();
     let ctx_tel = ctx.clone();
@@ -1303,7 +1359,13 @@ fn run_backend_thread(
         .name("kestrel-telemetry".to_string())
         .spawn(move || {
             let com_session = ComWmiSession::connect(r"ROOT\WMI").ok();
+            let started_at = std::time::Instant::now();
             let mut last_polled_mode: Option<ThermalMode> = None;
+            let mut cached_charge_mode = ChargeMode::Normal;
+            let mut cached_usb: Option<bool> = None;
+            let mut cached_fn_lock: Option<bool> = None;
+            let mut tick_count: u64 = 0;
+
             loop {
                 let tick_start = std::time::Instant::now();
                 let mut snap = sample_telemetry_sync(tel_caps, com_session.as_ref()).unwrap_or_else(
@@ -1343,63 +1405,44 @@ fn run_backend_thread(
                 snap.battery.estimated_minutes_remaining = win_bat.estimated_minutes_remaining;
                 snap.battery.manufacturer = win_bat.manufacturer;
                 snap.battery.device_name = win_bat.device_name;
-                if let Some(ref bp) = bat_prov {
-                    if let Ok(cm) = rt_tel.block_on(bp.get_charge_mode()) {
-                        snap.battery.charge_mode = cm;
+
+                // Poll slow-changing battery flags every 5 ticks or right after a user toggle.
+                let poll_bat_flags =
+                    bat_flags_dirty_tel.swap(false, Ordering::Relaxed) || tick_count % 5 == 0;
+                if poll_bat_flags {
+                    if let Some(ref bp) = bat_prov {
+                        if let Ok(cm) = rt_tel.block_on(bp.get_charge_mode()) {
+                            cached_charge_mode = cm;
+                        }
+                        cached_usb = rt_tel.block_on(bp.get_always_on_usb()).ok();
+                        cached_fn_lock = rt_tel.block_on(bp.get_fn_lock()).ok();
                     }
-                    snap.battery.always_on_usb = rt_tel.block_on(bp.get_always_on_usb()).ok();
-                    snap.battery.fn_lock = rt_tel.block_on(bp.get_fn_lock()).ok();
                 }
+                snap.battery.charge_mode = cached_charge_mode;
+                snap.battery.always_on_usb = cached_usb;
+                snap.battery.fn_lock = cached_fn_lock;
+
                 if let Ok(m) = rt_tel.block_on(th_tel.get_mode()) {
                     snap.thermal_mode = m;
-                    // On IdeaPad / Yoga / Slim / ThinkBook / ThinkPad without GameZone Fn+Q WMI events,
-                    // detect live thermal mode transitions so Fn+Q lighting pulse & slot sync work universally!
                     if !has_wmi_fnq_events {
                         if let Some(prev) = last_polled_mode {
                             if prev != m {
-                                let synced = {
-                                    let mut st = store_tel.write();
-                                    if st.settings.automations.sync_fn_q {
-                                        let mapped = match m {
-                                            ThermalMode::Quiet => st.settings.automations.fn_q_quiet,
-                                            ThermalMode::Balanced => {
-                                                st.settings.automations.fn_q_balanced
-                                            }
-                                            ThermalMode::Performance => {
-                                                st.settings.automations.fn_q_performance
-                                            }
-                                            ThermalMode::Custom => None,
-                                        };
-                                        if let Some(slot_num) = mapped {
-                                            let target_id = if slot_num == 0 {
-                                                "off".to_string()
-                                            } else {
-                                                format!("slot-{}", slot_num.clamp(1, 4))
-                                            };
-                                            let active = st.set_active(&target_id);
-                                            let _ = save_lighting_store(&st);
-                                            Some((st.clone(), active))
-                                        } else {
-                                            None
-                                        }
-                                    } else {
-                                        None
-                                    }
-                                };
-                                if let Some((copy, active)) = synced {
-                                    actor_tel.set_profile(active);
-                                    emit(&tx_tel, &ctx_tel, BackendEvent::LightingStoreUpdated(copy));
-                                }
-                                let [r, g, b] = m.accent_rgb();
-                                actor_tel.ec_settle_and_pulse(
-                                    SystemEventOverlayKind::FnQMode,
-                                    Some(RgbColor::new(r, g, b)),
+                                sync_lighting_for_thermal_mode(
+                                    &store_tel,
+                                    m,
+                                    &actor_tel,
+                                    &tx_tel,
+                                    &ctx_tel,
                                 );
                             }
                         }
-                        last_polled_mode = Some(m);
                     }
+                    last_polled_mode = Some(m);
+                } else if let Some(prev) = last_polled_mode {
+                    snap.thermal_mode = prev;
                 }
+
+                notify_ac_state_change(snap.battery.ac_connected);
                 let cpu_c = snap.cpu_temp_c.unwrap_or(45.0);
                 actor_tel.update_telemetry(TelemetryInputs {
                     cpu_temp_c: cpu_c,
@@ -1407,25 +1450,41 @@ fn run_backend_thread(
                     battery_pct: snap.battery.charge_pct.unwrap_or(80),
                     ac_connected: snap.battery.ac_connected,
                 });
-                emit(&tx_tel, &ctx_tel, BackendEvent::Telemetry(snap));
 
+                let fan_status = rt_tel.block_on(
+                    fan_tel.process_sample(&snap, started_at.elapsed().as_millis() as u64),
+                );
+                let ui_is_visible = vis_tel.load(Ordering::Relaxed);
+                let _ = tx_tel.send(BackendEvent::FanStatus(fan_status.clone()));
+                let _ = tx_tel.send(BackendEvent::Telemetry(snap));
+                if ui_is_visible {
+                    ctx_tel.request_repaint();
+                }
+
+                tick_count = tick_count.wrapping_add(1);
+                let fast_fan_loop = fan_status.mode == FanMode::CustomCurve
+                    && fan_status.tier == FanTier::PawnIoEc;
+                let interval = if ui_is_visible || fast_fan_loop {
+                    Duration::from_secs(1)
+                } else {
+                    Duration::from_secs(3)
+                };
                 let spent = tick_start.elapsed();
-                if spent < Duration::from_secs(1) {
-                    std::thread::sleep(Duration::from_secs(1) - spent);
+                if spent < interval {
+                    std::thread::sleep(interval - spent);
                 }
             }
         });
 
     let updater_cfg = Arc::new(RwLock::new(load_updater_config()));
     if updater_cfg.read().auto_check {
-        let repo = updater_cfg.read().repo.clone();
         let tx_up = evt_tx.clone();
         let ctx_up = ctx.clone();
         std::thread::Builder::new()
             .name("kestrel-updater-init".to_string())
             .spawn(move || {
                 std::thread::sleep(Duration::from_secs(4));
-                if let Ok(status) = check_latest_release(&repo) {
+                if let Ok(status) = check_latest_release() {
                     emit(&tx_up, &ctx_up, BackendEvent::UpdateStatusChanged(status));
                 }
             })
@@ -1484,6 +1543,9 @@ fn run_backend_thread(
                                 emit(&evt_tx, &ctx, BackendEvent::FanPayloadUpdated(bytes));
                             }
                         }
+                        if st.mode == FanMode::CustomCurve {
+                            emit(&evt_tx, &ctx, BackendEvent::ThermalModeChanged(ThermalMode::Custom));
+                        }
                         emit(&evt_tx, &ctx, BackendEvent::Info("Custom fan curve applied & saved".to_string()));
                         emit(&evt_tx, &ctx, BackendEvent::FanStatus(st));
                     }
@@ -1508,7 +1570,10 @@ fn run_backend_thread(
             BackendCmd::SetChargeMode(mode) => {
                 if let Some(ref bp) = sys.battery {
                     match rt.block_on(bp.set_charge_mode(mode)) {
-                        Ok(m) => emit(&evt_tx, &ctx, BackendEvent::Info(format!("Charge mode set: {}", m.label()))),
+                        Ok(m) => {
+                            bat_flags_dirty.store(true, Ordering::Relaxed);
+                            emit(&evt_tx, &ctx, BackendEvent::Info(format!("Charge mode set: {}", m.label())));
+                        }
                         Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e.to_string())),
                     }
                 } else {
@@ -1545,7 +1610,10 @@ fn run_backend_thread(
                 if let Some(ref bp) = sys.battery {
                     if bp.supports_always_on_usb() {
                         match rt.block_on(bp.set_always_on_usb(on)) {
-                            Ok(_) => emit(&evt_tx, &ctx, BackendEvent::Info(format!("Always-On USB: {}", if on { "On" } else { "Off" }))),
+                            Ok(_) => {
+                                bat_flags_dirty.store(true, Ordering::Relaxed);
+                                emit(&evt_tx, &ctx, BackendEvent::Info(format!("Always-On USB: {}", if on { "On" } else { "Off" })));
+                            }
                             Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e.to_string())),
                         }
                         continue;
@@ -1596,7 +1664,10 @@ fn run_backend_thread(
                 if let Some(ref bp) = sys.battery {
                     if bp.supports_fn_lock() {
                         match rt.block_on(bp.set_fn_lock(on)) {
-                            Ok(_) => emit(&evt_tx, &ctx, BackendEvent::Info(format!("Fn Lock: {}", if on { "On" } else { "Off" }))),
+                            Ok(_) => {
+                                bat_flags_dirty.store(true, Ordering::Relaxed);
+                                emit(&evt_tx, &ctx, BackendEvent::Info(format!("Fn Lock: {}", if on { "On" } else { "Off" })));
+                            }
                             Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e.to_string())),
                         }
                         continue;
@@ -1647,6 +1718,7 @@ fn run_backend_thread(
                 match set_display_refresh_rate(hz) {
                     Ok(actual) => {
                         init_display.current_refresh_hz = Some(actual);
+                        *display_state_shared.write() = init_display.clone();
                         emit(&evt_tx, &ctx, BackendEvent::DisplayUpdated(init_display.clone()));
                         emit(&evt_tx, &ctx, BackendEvent::Info(format!("Refresh rate switched to {actual} Hz")));
                     }
@@ -1755,7 +1827,31 @@ fn run_backend_thread(
             }
             BackendCmd::SavePowerRules(rules) => {
                 match save_power_rules(&rules) {
-                    Ok(()) => *power_rules.write() = rules,
+                    Ok(()) => {
+                        *power_rules.write() = rules.clone();
+                        // Immediately apply the rule matching the current AC/Battery state when enabled!
+                        if rules.enabled {
+                            if let Some(on_ac) = is_ac_power_connected() {
+                                let target = if on_ac { &rules.on_ac } else { &rules.on_battery };
+                                match rt.block_on(sys.thermal.set_mode(target.thermal_mode)) {
+                                    Ok(m) => {
+                                        emit(&evt_tx, &ctx, BackendEvent::ThermalModeChanged(m));
+                                        if m == ThermalMode::Custom {
+                                            let _ = rt.block_on(fan_engine.reapply_custom_curve_if_active());
+                                        }
+                                    }
+                                    Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e.to_string())),
+                                }
+                                if let Some(hz) = target.refresh_rate_hz {
+                                    if let Ok(actual_hz) = set_display_refresh_rate(hz) {
+                                        init_display.current_refresh_hz = Some(actual_hz);
+                                        *display_state_shared.write() = init_display.clone();
+                                        emit(&evt_tx, &ctx, BackendEvent::DisplayUpdated(init_display.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e)),
                 }
             }
@@ -1896,13 +1992,16 @@ fn run_backend_thread(
                     init_display.overdrive_enabled = d.overdrive_enabled;
                     init_display.win_key_locked = d.win_key_locked;
                     init_display.touchpad_locked = d.touchpad_locked;
+                    *display_state_shared.write() = init_display.clone();
                     emit(&evt_tx, &ctx, BackendEvent::DisplayUpdated(init_display.clone()));
                 }
                 let mut rep = fresh.report;
+                // Shut down the temporary lighting actor spawned during probe_all() so no thread/HID handle leaks.
+                fresh.lighting_actor.shutdown();
                 if let Some(ref wf) = sys.wmi_fan {
                     rep.last_fan_table_payload = wf.last_written_payload();
                 }
-                emit(&evt_tx, &ctx, BackendEvent::ProbeRefreshed(rep));
+                emit(&evt_tx, &ctx, BackendEvent::ProbeRefreshed(Box::new(rep)));
                 emit(&evt_tx, &ctx, BackendEvent::Info("Hardware probe refreshed".to_string()));
             }
             BackendCmd::TestThermalMode => {
@@ -1921,8 +2020,15 @@ fn run_backend_thread(
                 emit(&evt_tx, &ctx, BackendEvent::DiagnosticResult(res));
             }
             BackendCmd::TestFullSpeedPulse => {
-                let res = run_full_speed_pulse_test(Arc::clone(&sys.fan));
-                emit(&evt_tx, &ctx, BackendEvent::DiagnosticResult(res));
+                let fan = Arc::clone(&sys.fan);
+                let tx_diag = evt_tx.clone();
+                let ctx_diag = ctx.clone();
+                let _ = std::thread::Builder::new()
+                    .name("kestrel-diag-fullspeed".to_string())
+                    .spawn(move || {
+                        let res = run_full_speed_pulse_test(fan);
+                        emit(&tx_diag, &ctx_diag, BackendEvent::DiagnosticResult(res));
+                    });
             }
             BackendCmd::TestKeyboardHid => {
                 let res = rt.block_on(sys.lighting_actor.run_cobalt_diagnostic());
@@ -1938,14 +2044,13 @@ fn run_backend_thread(
                 }
             }
             BackendCmd::CheckForUpdates => {
-                let repo = updater_cfg.read().repo.clone();
                 emit(&evt_tx, &ctx, BackendEvent::UpdateStatusChanged(UpdateStatus::Checking));
                 let tx_up = evt_tx.clone();
                 let ctx_up = ctx.clone();
                 let _ = std::thread::Builder::new()
                     .name("kestrel-updater-check".to_string())
                     .spawn(move || {
-                        let next = match check_latest_release(&repo) {
+                        let next = match check_latest_release() {
                             Ok(st) => st,
                             Err(e) => UpdateStatus::Error(e),
                         };
@@ -1953,16 +2058,10 @@ fn run_backend_thread(
                     });
             }
             BackendCmd::InstallUpdate(rel) => {
-                let asset = rel
-                    .asset_name
-                    .clone()
-                    .unwrap_or_else(|| "Kestrel-Setup.exe".to_string());
                 emit(
                     &evt_tx,
                     &ctx,
-                    BackendEvent::UpdateStatusChanged(UpdateStatus::Downloading {
-                        asset_name: asset,
-                    }),
+                    BackendEvent::UpdateStatusChanged(UpdateStatus::Downloading),
                 );
                 let tx_up = evt_tx.clone();
                 let ctx_up = ctx.clone();
@@ -1987,7 +2086,7 @@ fn run_backend_thread(
                         }
                     });
             }
-            BackendCmd::RestoreFansAndQuit => {
+            BackendCmd::RestoreFansAndQuit(ack) => {
                 if pending_lighting_save.take().is_some() {
                     let st = store_state.read();
                     let _ = save_lighting_store(&st);
@@ -1995,6 +2094,9 @@ fn run_backend_thread(
                 fan_engine.stop();
                 sys.lighting_actor.shutdown();
                 restore_bios_auto_blocking(&sys.fan);
+                if let Some(done_tx) = ack {
+                    let _ = done_tx.send(());
+                }
                 return;
             }
         }

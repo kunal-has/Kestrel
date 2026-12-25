@@ -1,8 +1,4 @@
-//! Thermal & Fans — Sculpted Matte Bento view:
-//! - Live Thermal Profile selection sits persistently in the right-column Stacked Deck
-//! - Center Hero Card features live RPM/temp bar, dynamic Fan Mode capsules, precision
-//!   10-point oscilloscope fan curve editor with safety zone, and chalk Star Apply button
-//! - Secondary Bento Card houses Hysteresis & Ramp Smoothing tuning.
+//! Thermal & Fans view: live temperatures/RPMs, 10-point fan curve editor, and hysteresis controls.
 
 use eframe::egui::{self, Align2, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2};
 use hw_core::{
@@ -367,7 +363,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut ThermalU
                     curve.hysteresis_c = h.round() as u8;
                     state.unsaved_changes = true;
                 }
-                if h_resp.drag_stopped() {
+                if h_resp.drag_stopped() || h_resp.clicked() {
                     backend.send(BackendCmd::SaveFanCurveDraft(curve.clone()));
                 }
                 ui.label(

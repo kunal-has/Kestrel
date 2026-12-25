@@ -1,7 +1,9 @@
 ; Kestrel Windows Setup Installer (Inno Setup 6)
 #define MyAppName "Kestrel"
 #define MyAppVersion "0.1.1"
-#define MyAppPublisher "Kestrel"
+#define MyAppPublisher "Kunal"
+#define MyAppURL "https://github.com/kunal-has"
+#define MyAppRepoURL "https://github.com/kunal-has/Kestrel"
 #define MyAppExeName "Kestrel.exe"
 
 [Setup]
@@ -10,6 +12,15 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+AppSupportURL={#MyAppRepoURL}/issues
+AppUpdatesURL={#MyAppRepoURL}/releases
+AppCopyright=Copyright (C) 2026 {#MyAppPublisher}
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoCopyright=Copyright (C) 2026 {#MyAppPublisher}
+VersionInfoDescription={#MyAppName} — Universal Lenovo Hardware Control
+VersionInfoProductName={#MyAppName}
+VersionInfoProductVersion={#MyAppVersion}.0
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
@@ -24,7 +35,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 AppMutex=Global\KestrelSingleInstanceMutex
 CloseApplications=force
-RestartApplications=no
+RestartApplications=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 

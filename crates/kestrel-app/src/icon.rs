@@ -37,7 +37,8 @@ pub fn render_kestrel_rgba(size: u32) -> Vec<u8> {
 
             // Geometric angular "K" / kestrel wing chevron mark in brushed silver #F4F4F5.
             let stroke = 0.055;
-            let on_stem = (fx - 0.31).abs() < stroke * 0.85 && fy >= 0.24 && fy <= 0.76;
+            let on_stem =
+                (fx - 0.31).abs() < stroke * 0.85 && (0.24..=0.76).contains(&fy);
 
             // Upper wing diagonal: (0.33, 0.50) -> (0.71, 0.25)
             let d_up = point_seg_dist(fx, fy, 0.33, 0.50, 0.71, 0.25);

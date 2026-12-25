@@ -7,7 +7,9 @@ fn main() {
         }
         res.set("ProductName", "Kestrel");
         res.set("FileDescription", "Kestrel — Universal Lenovo Hardware Control");
-        res.set("CompanyName", "Kestrel");
+        res.set("CompanyName", "Kunal");
+        res.set("LegalCopyright", "Copyright (C) 2026 Kunal");
+        res.set("Comments", "https://github.com/kunal-has/Kestrel");
         res.set_manifest(
             r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">

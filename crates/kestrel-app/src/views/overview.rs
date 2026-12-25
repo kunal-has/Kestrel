@@ -1,8 +1,4 @@
-//! Overview — Sculpted Matte Bento Mission Control:
-//! 1. Hero Focal Card (`radius 20px`): Live Radial Arc Dials (CPU, dGPU, Cooling Fans),
-//!    full-width CPU thermal sparkline, and signature bottom-left chalk Star Action Capsule
-//! 2. Bottom Bento Split: Hardware Shortcuts + Live Keyboard RGB Strip & Battery Cell Meter.
-//! (Thermal Profile switching lives persistently in the right-column Overlapping Stacked Deck!)
+//! Overview dashboard: CPU/GPU/fan telemetry dials, thermal history, and quick hardware controls.
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2};
 use hw_core::{ChargeMode, KeyboardLightTier, WhiteBacklightLevel};
@@ -156,6 +152,38 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, active_tab: &mut Nav
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let upd_lbl = match &backend.update_status {
+                    crate::updater::UpdateStatus::Available(r) => format!("Update {} ↗", r.tag_name),
+                    crate::updater::UpdateStatus::Checking => "Checking...".to_string(),
+                    crate::updater::UpdateStatus::UpToDate { .. } => {
+                        format!("v{} ✓", crate::updater::CURRENT_VERSION)
+                    }
+                    _ => format!("v{} · Updates", crate::updater::CURRENT_VERSION),
+                };
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(upd_lbl)
+                                .font(theme::mono(10.5))
+                                .color(match &backend.update_status {
+                                    crate::updater::UpdateStatus::Available(_)
+                                    | crate::updater::UpdateStatus::UpToDate { .. } => ACCENT_OK,
+                                    _ => TEXT_PRIMARY,
+                                }),
+                        )
+                        .corner_radius(CornerRadius::same(11)),
+                    )
+                    .on_hover_text("Check for software updates")
+                    .clicked()
+                {
+                    if matches!(
+                        backend.update_status,
+                        crate::updater::UpdateStatus::Idle | crate::updater::UpdateStatus::Error(_)
+                    ) {
+                        backend.send(BackendCmd::CheckForUpdates);
+                    }
+                    *active_tab = NavTab::Hardware;
+                }
                 if let Some(hz) = backend.display.current_refresh_hz {
                     widgets::pill_badge(ui, &format!("{hz} Hz"), None);
                 }

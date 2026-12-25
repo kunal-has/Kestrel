@@ -1,8 +1,4 @@
-//! Hardware & Display — Sculpted Matte Bento view:
-//! 1. Hero Card: Tactile chalk-active Refresh Rate Tiles, GPU MUX capsules, Overdrive & G-Sync
-//! 2. Input & Function Keys: Win Key Lock, Touchpad Lock, Fn Lock (with ThinkPad BIOS fallback),
-//!    ThinkPad Fn/Ctrl Swap, conditional Fn + F9 Smart Key Action
-//! 3. Windows Startup Admin Autostart.
+//! Hardware & Display view: refresh rate, GPU MUX, GitHub updates, input locks, and autostart.
 
 use eframe::egui::{self, Align2, CornerRadius, Pos2, Sense, Stroke, Vec2};
 use hw_core::{GpuWorkingMode, SmartKeyAction};
@@ -13,7 +9,7 @@ use crate::theme::{
     BORDER_STRONG, SURFACE_LIGHT, SURFACE_LIGHT_HOVER, TEXT_MUTED, TEXT_ON_LIGHT,
     TEXT_ON_LIGHT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
-use crate::updater::{open_url_in_browser, UpdateStatus, CURRENT_VERSION};
+use crate::updater::{open_author_profile, UpdateStatus, CURRENT_VERSION};
 use crate::widgets;
 
 pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
@@ -189,7 +185,160 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
 
     ui.add_space(12.0);
 
-    // 2. Input & Function Keys
+    // 2. Built-in Software Update
+    theme::card(ui, Some(ACCENT_OK), |ui| {
+        theme::bento_header(
+            ui,
+            "Software Update",
+            "Keep Kestrel up to date",
+            |ui| {
+                widgets::pill_badge(ui, &format!("v{CURRENT_VERSION}"), Some(ACCENT_OK));
+            },
+        );
+        ui.add_space(10.0);
+
+        widgets::setting_row_w(
+            ui,
+            "Automatically Check for Updates",
+            "Silently checks once on launch for new versions",
+            56.0,
+            |ui| {
+                if widgets::toggle_switch(ui, &mut backend.updater_config.auto_check).changed() {
+                    backend.send(BackendCmd::SaveUpdaterConfig(backend.updater_config.clone()));
+                }
+            },
+        );
+
+        ui.add_space(10.0);
+        let status = backend.update_status.clone();
+        ui.horizontal_wrapped(|ui| {
+            let busy = matches!(
+                status,
+                UpdateStatus::Checking
+                    | UpdateStatus::Downloading
+                    | UpdateStatus::ReadyToRestart { .. }
+            );
+            match &status {
+                UpdateStatus::Available(rel) => {
+                    if rel.asset_url.is_some()
+                        && widgets::star_action_capsule(ui, "Update & Restart", 162.0).clicked()
+                    {
+                        backend.send(BackendCmd::InstallUpdate(rel.clone()));
+                    }
+                    widgets::pill_badge(
+                        ui,
+                        &format!("Version {} ready", rel.tag_name),
+                        Some(ACCENT_OK),
+                    );
+                }
+                _ => {
+                    if !busy
+                        && widgets::star_action_capsule(ui, "Check for Updates", 162.0).clicked()
+                    {
+                        backend.send(BackendCmd::CheckForUpdates);
+                    }
+                    match &status {
+                        UpdateStatus::Idle => {
+                            ui.label(
+                                egui::RichText::new(format!("You're on Kestrel v{CURRENT_VERSION}"))
+                                    .font(theme::sans(11.5))
+                                    .color(TEXT_MUTED),
+                            );
+                        }
+                        UpdateStatus::Checking => {
+                            widgets::pill_badge(ui, "Checking for updates...", Some(ACCENT_QUIET));
+                        }
+                        UpdateStatus::UpToDate { checked_tag } => {
+                            widgets::pill_badge(
+                                ui,
+                                &format!("Up to date ({checked_tag})"),
+                                Some(ACCENT_OK),
+                            );
+                        }
+                        UpdateStatus::Downloading => {
+                            widgets::pill_badge(ui, "Downloading update...", Some(ACCENT_CUSTOM));
+                        }
+                        UpdateStatus::ReadyToRestart { message } => {
+                            ui.label(
+                                egui::RichText::new(message)
+                                    .font(theme::mono(11.0))
+                                    .color(ACCENT_OK),
+                            );
+                        }
+                        UpdateStatus::Error(err) => {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(err)
+                                        .font(theme::mono(10.5))
+                                        .color(ACCENT_PERF),
+                                )
+                                .wrap(),
+                            );
+                        }
+                        UpdateStatus::Available(_) => {}
+                    }
+                }
+            }
+        });
+
+        if let UpdateStatus::Available(ref rel) = status {
+            if !rel.notes.is_empty() {
+                ui.add_space(8.0);
+                egui::Frame::new()
+                    .fill(BG_INSET)
+                    .corner_radius(CornerRadius::same(12))
+                    .inner_margin(egui::Margin::same(10))
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.label(
+                            egui::RichText::new(format!("{} — What's New", rel.title))
+                                .font(theme::sans(11.5))
+                                .color(TEXT_PRIMARY)
+                                .strong(),
+                        );
+                        ui.add_space(4.0);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(&rel.notes)
+                                    .font(theme::mono(10.0))
+                                    .color(TEXT_SECONDARY),
+                            )
+                            .wrap(),
+                        );
+                    });
+            }
+        }
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("Made by Kunal")
+                    .font(theme::sans(11.0))
+                    .color(TEXT_MUTED),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let link = ui.add(
+                    egui::Label::new(
+                        egui::RichText::new("github.com/kunal-has ↗")
+                            .font(theme::mono(10.5))
+                            .color(TEXT_SECONDARY),
+                    )
+                    .sense(Sense::click()),
+                );
+                if link.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if link.clicked() {
+                    open_author_profile();
+                }
+            });
+        });
+    });
+
+    ui.add_space(12.0);
+
+    // 3. Input & Function Keys
     theme::card(ui, None, |ui| {
         theme::bento_header(ui, "Input & Keys", "Locks & firmware hotkeys", |_| {});
         ui.add_space(10.0);
@@ -306,7 +455,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
 
     ui.add_space(12.0);
 
-    // 3. Windows Startup
+    // 4. Windows Startup
     theme::card(ui, None, |ui| {
         theme::bento_header(ui, "Windows Startup", "Admin scheduled task", |_| {});
         ui.add_space(8.0);
@@ -322,153 +471,5 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                 }
             },
         );
-    });
-
-    ui.add_space(12.0);
-
-    // 4. GitHub Releases Auto-Updater
-    theme::card(ui, Some(ACCENT_OK), |ui| {
-        theme::bento_header(
-            ui,
-            "GitHub Updates",
-            "Automatic releases & 1-click upgrade",
-            |ui| {
-                widgets::pill_badge(ui, &format!("v{CURRENT_VERSION}"), Some(ACCENT_OK));
-            },
-        );
-        ui.add_space(10.0);
-
-        let mut cfg = backend.updater_config.clone();
-        let mut cfg_dirty = false;
-        widgets::setting_row_w(
-            ui,
-            "Check for Updates on Launch",
-            "Silently checks GitHub Releases once after startup (0 background polling)",
-            56.0,
-            |ui| {
-                if widgets::toggle_switch(ui, &mut cfg.auto_check).changed() {
-                    cfg_dirty = true;
-                }
-            },
-        );
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("GitHub Repository")
-                    .font(theme::sans(12.0))
-                    .color(TEXT_SECONDARY),
-            );
-            ui.add_space(6.0);
-            let te = ui.add(
-                egui::TextEdit::singleline(&mut cfg.repo)
-                    .desired_width(220.0)
-                    .font(theme::mono(11.0)),
-            );
-            if te.lost_focus() && cfg.repo != backend.updater_config.repo {
-                cfg_dirty = true;
-            }
-            if ui.small_button("Save").clicked() {
-                cfg_dirty = true;
-            }
-        });
-        if cfg_dirty {
-            backend.updater_config = cfg.clone();
-            backend.send(BackendCmd::SaveUpdaterConfig(cfg));
-        }
-
-        ui.add_space(10.0);
-        let status = backend.update_status.clone();
-        ui.horizontal_wrapped(|ui| {
-            let busy = matches!(
-                status,
-                UpdateStatus::Checking | UpdateStatus::Downloading { .. }
-            );
-            if !busy && widgets::star_action_capsule(ui, "Check Updates", 142.0).clicked() {
-                backend.send(BackendCmd::CheckForUpdates);
-            }
-            match &status {
-                UpdateStatus::Idle => {
-                    ui.label(
-                        egui::RichText::new("Ready to check GitHub Releases")
-                            .font(theme::sans(11.5))
-                            .color(TEXT_MUTED),
-                    );
-                }
-                UpdateStatus::Checking => {
-                    widgets::pill_badge(ui, "Checking GitHub...", Some(ACCENT_QUIET));
-                }
-                UpdateStatus::UpToDate { checked_tag } => {
-                    widgets::pill_badge(
-                        ui,
-                        &format!("Up to date ({checked_tag})"),
-                        Some(ACCENT_OK),
-                    );
-                }
-                UpdateStatus::Available(rel) => {
-                    if rel.asset_url.is_some()
-                        && ui
-                            .button(format!("Download & Install {}", rel.tag_name))
-                            .clicked()
-                    {
-                        backend.send(BackendCmd::InstallUpdate(rel.clone()));
-                    }
-                    if ui.small_button("Release Page ↗").clicked() {
-                        open_url_in_browser(&rel.html_url);
-                    }
-                }
-                UpdateStatus::Downloading { asset_name } => {
-                    widgets::pill_badge(
-                        ui,
-                        &format!("Downloading {asset_name}..."),
-                        Some(ACCENT_CUSTOM),
-                    );
-                }
-                UpdateStatus::ReadyToRestart { message } => {
-                    ui.label(
-                        egui::RichText::new(message)
-                            .font(theme::mono(11.0))
-                            .color(ACCENT_OK),
-                    );
-                }
-                UpdateStatus::Error(err) => {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(err)
-                                .font(theme::mono(10.5))
-                                .color(ACCENT_PERF),
-                        )
-                        .wrap(),
-                    );
-                }
-            }
-        });
-
-        if let UpdateStatus::Available(ref rel) = status {
-            if !rel.notes.is_empty() {
-                ui.add_space(8.0);
-                egui::Frame::new()
-                    .fill(BG_INSET)
-                    .corner_radius(CornerRadius::same(12))
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.label(
-                            egui::RichText::new(format!("{} — What's New", rel.title))
-                                .font(theme::sans(11.5))
-                                .color(TEXT_PRIMARY)
-                                .strong(),
-                        );
-                        ui.add_space(4.0);
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(&rel.notes)
-                                    .font(theme::mono(10.0))
-                                    .color(TEXT_SECONDARY),
-                            )
-                            .wrap(),
-                        );
-                    });
-            }
-        }
     });
 }

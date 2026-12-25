@@ -1262,7 +1262,6 @@ version = "0.1.1"
 dependencies = [
  "async-trait",
  "hw-core",
- "serde",
  "tokio",
  "windows",
 ]
@@ -1481,7 +1480,6 @@ dependencies = [
  "hw-keyboard",
  "hw-power",
  "hw-wmi",
- "image",
  "parking_lot",
  "serde",
  "serde_json",

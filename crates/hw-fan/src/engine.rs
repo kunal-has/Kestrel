@@ -332,6 +332,132 @@ impl FanEngine {
         inner.status.clone()
     }
 
+    /// Evaluates one telemetry sample against the active fan curve, hysteresis, and safety policy.
+    /// Callers with an existing telemetry loop can feed snapshots directly instead of spawning a
+    /// duplicate WMI polling task.
+    pub async fn process_sample(
+        &self,
+        snap: &hw_core::TelemetrySnapshot,
+        now_ms: u64,
+    ) -> FanEngineStatus {
+        if self.resume_reset_flag.swap(false, Ordering::SeqCst) {
+            let mut inner = self.inner.write();
+            let cpu_w = inner.config.cpu_curve.smoothing_window_ms;
+            let gpu_w = inner.config.gpu_curve.smoothing_window_ms;
+            inner.cpu_ch.reset(cpu_w);
+            inner.gpu_ch.reset(gpu_w);
+            inner.last_applied_duty_sig = None;
+            info!("Cleared fan smoothing buffers after system resume");
+        }
+
+        let (safety_trip_edge, should_release, mode, cpu_duty, status_snapshot, apply_ec_step) = {
+            let mut inner = self.inner.write();
+            let ramp = inner.config.ramp_smoothing_enabled;
+            let cpu_curve = inner.config.cpu_curve.clone();
+            let gpu_curve = inner.config.gpu_curve.clone();
+
+            let (cpu_sm, cpu_target) =
+                inner.cpu_ch.update(now_ms, snap.cpu_temp_c, &cpu_curve, ramp);
+            let (gpu_sm, gpu_target) =
+                inner.gpu_ch.update(now_ms, snap.gpu_temp_c, &gpu_curve, ramp);
+
+            // Only engage software safety override when the user actively overrode BIOS
+            // with a Custom Curve. In BiosAuto/FullSpeed, firmware already regulates fans.
+            let custom_active = inner.config.mode == FanMode::CustomCurve;
+            let raw_trip = custom_active
+                && self
+                    .safety_policy
+                    .should_force_max(snap.cpu_temp_c, snap.gpu_temp_c);
+            let sm_trip = custom_active && self.safety_policy.should_force_max(cpu_sm, gpu_sm);
+            let trip = raw_trip || sm_trip;
+
+            let cool_cpu = snap
+                .cpu_temp_c
+                .is_none_or(|t| t <= CPU_SAFETY_TEMP_C as f32 - SAFETY_RELEASE_MARGIN_C);
+            let cool_gpu = snap
+                .gpu_temp_c
+                .is_none_or(|t| t <= GPU_SAFETY_TEMP_C as f32 - SAFETY_RELEASE_MARGIN_C);
+            let was_override = inner.status.safety_override_active;
+            let trip_edge = trip && !was_override;
+            let release = was_override && (!custom_active || (!trip && cool_cpu && cool_gpu));
+
+            if trip_edge {
+                inner.status.safety_override_active = true;
+                inner.status.safety_reason = Some(format!(
+                    "Thermal safety ceiling breached (CPU {:?}°C / GPU {:?}°C)",
+                    snap.cpu_temp_c.map(|v| v.round() as i32),
+                    snap.gpu_temp_c.map(|v| v.round() as i32)
+                ));
+            } else if release {
+                inner.status.safety_override_active = false;
+                inner.status.safety_reason = None;
+                inner.last_applied_duty_sig = None;
+            }
+
+            inner.status.cpu_raw_temp_c = snap.cpu_temp_c;
+            inner.status.gpu_raw_temp_c = snap.gpu_temp_c;
+            inner.status.cpu_smoothed_temp_c = cpu_sm;
+            inner.status.gpu_smoothed_temp_c = gpu_sm;
+            inner.status.cpu_target_duty_pct = if inner.status.safety_override_active {
+                100
+            } else {
+                cpu_target
+            };
+            inner.status.gpu_target_duty_pct = if inner.status.safety_override_active {
+                100
+            } else {
+                gpu_target
+            };
+            inner.status.last_tick_at = Some(Utc::now());
+
+            let sig = (
+                inner.config.mode,
+                inner.status.cpu_target_duty_pct,
+                inner.status.gpu_target_duty_pct,
+            );
+            let needs_ec_step = inner.config.mode == FanMode::CustomCurve
+                && !inner.status.safety_override_active
+                && self.fan.tier() == FanTier::PawnIoEc
+                && inner.last_applied_duty_sig != Some(sig);
+
+            if needs_ec_step {
+                inner.last_applied_duty_sig = Some(sig);
+            }
+
+            (
+                trip_edge,
+                release,
+                inner.config.mode,
+                inner
+                    .status
+                    .cpu_target_duty_pct
+                    .max(inner.status.gpu_target_duty_pct),
+                inner.status.clone(),
+                needs_ec_step,
+            )
+        };
+
+        if safety_trip_edge && self.fan.is_supported() {
+            warn!("Thermal safety ceiling reached — forcing 100% fan or BIOS Auto");
+            if self.fan.set_full_speed(true).await.is_err() {
+                let _ = self.fan.restore_bios_auto().await;
+            }
+        } else if should_release && self.fan.is_supported() {
+            info!("Temperatures cooled below safety margin; releasing full-speed override");
+            if mode == FanMode::BiosAuto {
+                let _ = self.fan.restore_bios_auto().await;
+            } else if self.fan.tier() == FanTier::PawnIoEc {
+                let _ = self.fan.set_manual_duty_pct(cpu_duty).await;
+            } else {
+                let _ = self.fan.set_full_speed(false).await;
+            }
+        } else if apply_ec_step {
+            let _ = self.fan.set_manual_duty_pct(cpu_duty).await;
+        }
+
+        status_snapshot
+    }
+
     pub fn spawn_loop<F>(self: &Arc<Self>, rt: &tokio::runtime::Handle, on_status: F)
     where
         F: Fn(FanEngineStatus) + Send + Sync + 'static,
@@ -345,116 +471,12 @@ impl FanEngine {
 
             while !engine.stop_flag.load(Ordering::Relaxed) {
                 ticker.tick().await;
-
-                if engine.resume_reset_flag.swap(false, Ordering::SeqCst) {
-                    let mut inner = engine.inner.write();
-                    let cpu_w = inner.config.cpu_curve.smoothing_window_ms;
-                    let gpu_w = inner.config.gpu_curve.smoothing_window_ms;
-                    inner.cpu_ch.reset(cpu_w);
-                    inner.gpu_ch.reset(gpu_w);
-                    inner.last_applied_duty_sig = None;
-                    info!("Cleared fan smoothing buffers after system resume");
-                }
-
                 let Ok(snap) = engine.telemetry.sample().await else {
                     continue;
                 };
-                let now_ms = start.elapsed().as_millis() as u64;
-
-                let (safety_trip, should_release, mode, cpu_duty, status_snapshot, apply_ec_step) = {
-                    let mut inner = engine.inner.write();
-                    let ramp = inner.config.ramp_smoothing_enabled;
-                    let cpu_curve = inner.config.cpu_curve.clone();
-                    let gpu_curve = inner.config.gpu_curve.clone();
-
-                    let (cpu_sm, cpu_target) =
-                        inner.cpu_ch.update(now_ms, snap.cpu_temp_c, &cpu_curve, ramp);
-                    let (gpu_sm, gpu_target) =
-                        inner.gpu_ch.update(now_ms, snap.gpu_temp_c, &gpu_curve, ramp);
-
-                    let raw_trip = engine
-                        .safety_policy
-                        .should_force_max(snap.cpu_temp_c, snap.gpu_temp_c);
-                    let sm_trip = engine.safety_policy.should_force_max(cpu_sm, gpu_sm);
-                    let trip = raw_trip || sm_trip;
-
-                    let cool_cpu = snap
-                        .cpu_temp_c
-                        .is_none_or(|t| t <= CPU_SAFETY_TEMP_C as f32 - SAFETY_RELEASE_MARGIN_C);
-                    let cool_gpu = snap
-                        .gpu_temp_c
-                        .is_none_or(|t| t <= GPU_SAFETY_TEMP_C as f32 - SAFETY_RELEASE_MARGIN_C);
-                    let release =
-                        inner.status.safety_override_active && !trip && cool_cpu && cool_gpu;
-
-                    if trip && !inner.status.safety_override_active {
-                        inner.status.safety_override_active = true;
-                        inner.status.safety_reason = Some(format!(
-                            "Thermal safety ceiling breached (CPU {:?}°C / GPU {:?}°C)",
-                            snap.cpu_temp_c.map(|v| v.round() as i32),
-                            snap.gpu_temp_c.map(|v| v.round() as i32)
-                        ));
-                    } else if release {
-                        inner.status.safety_override_active = false;
-                        inner.status.safety_reason = None;
-                    }
-
-                    inner.status.cpu_raw_temp_c = snap.cpu_temp_c;
-                    inner.status.gpu_raw_temp_c = snap.gpu_temp_c;
-                    inner.status.cpu_smoothed_temp_c = cpu_sm;
-                    inner.status.gpu_smoothed_temp_c = gpu_sm;
-                    inner.status.cpu_target_duty_pct = if inner.status.safety_override_active {
-                        100
-                    } else {
-                        cpu_target
-                    };
-                    inner.status.gpu_target_duty_pct = if inner.status.safety_override_active {
-                        100
-                    } else {
-                        gpu_target
-                    };
-                    inner.status.last_tick_at = Some(Utc::now());
-
-                    let sig = (
-                        inner.config.mode,
-                        inner.status.cpu_target_duty_pct,
-                        inner.status.gpu_target_duty_pct,
-                    );
-                    let needs_ec_step = inner.config.mode == FanMode::CustomCurve
-                        && !inner.status.safety_override_active
-                        && engine.fan.tier() == FanTier::PawnIoEc
-                        && inner.last_applied_duty_sig != Some(sig);
-
-                    if needs_ec_step {
-                        inner.last_applied_duty_sig = Some(sig);
-                    }
-
-                    (
-                        trip,
-                        release,
-                        inner.config.mode,
-                        inner.status.cpu_target_duty_pct.max(inner.status.gpu_target_duty_pct),
-                        inner.status.clone(),
-                        needs_ec_step,
-                    )
-                };
-
-                if safety_trip && engine.fan.is_supported() {
-                    warn!("Un-overridable thermal safety override active — forcing 100% fan or BIOS Auto");
-                    if engine.fan.set_full_speed(true).await.is_err() {
-                        let _ = engine.fan.restore_bios_auto().await;
-                    }
-                } else if should_release && engine.fan.is_supported() {
-                    info!("Temperatures cooled below safety margin; releasing full-speed override");
-                    if mode == FanMode::BiosAuto {
-                        let _ = engine.fan.restore_bios_auto().await;
-                    } else {
-                        let _ = engine.fan.set_full_speed(false).await;
-                    }
-                } else if apply_ec_step {
-                    let _ = engine.fan.set_manual_duty_pct(cpu_duty).await;
-                }
-
+                let status_snapshot = engine
+                    .process_sample(&snap, start.elapsed().as_millis() as u64)
+                    .await;
                 on_status(status_snapshot);
             }
         });

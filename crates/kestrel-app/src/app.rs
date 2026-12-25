@@ -1,10 +1,4 @@
-//! Sculpted Matte Bento application shell:
-//! - Zero-seam floating 3-column layout (`.show_separator_line(false)`) with whisper-thin matte rim
-//! - Far-left floating pill rail with rotating-hover 4-point star emblem, smoothly gliding
-//!   chalk-white active orb, and live battery status orb
-//! - Right persistent bento column with draggable capsule bar, smoothly animated Stacked Card Deck,
-//!   hover-fanning Layered Swatch Card, and crisp chassis footer
-//! - Zero-jitter VSync-locked animation pacing + Win32 working-set trimming (<90 MB RAM target).
+//! Main application shell: 3-column layout, tray lifecycle, and frame pacing.
 
 use std::time::{Duration, Instant};
 
@@ -120,9 +114,11 @@ impl KestrelApp {
     }
 
     fn quit_app(&mut self, ctx: &egui::Context) {
+        if self.quitting {
+            return;
+        }
         self.quitting = true;
-        self.backend.send(BackendCmd::RestoreFansAndQuit);
-        std::thread::sleep(Duration::from_millis(80));
+        self.backend.shutdown_and_wait();
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 
@@ -156,11 +152,10 @@ impl KestrelApp {
             }
         }
 
-        // Trim cold DX12 / WMI / font-init working-set pages once settled (and every 30s when calm)
-        // so resident Task Manager RAM stays ultra-lean (~15–25 MB active, ~10–18 MB in tray).
+        // Trim cold startup/tab-switch/tray pages once settled; avoid periodic trims while visible.
         let now_trim = Instant::now();
         let should_trim = self.pending_trim_at.is_some_and(|due| now_trim >= due)
-            || now_trim.duration_since(self.last_trim_at) >= Duration::from_secs(30);
+            || (!self.visible && now_trim.duration_since(self.last_trim_at) >= Duration::from_secs(60));
         if should_trim {
             self.pending_trim_at = None;
             self.last_trim_at = now_trim;
@@ -845,10 +840,8 @@ impl eframe::App for KestrelApp {
 
         self.handle_tray_and_backend(ctx);
 
-        // Zero competing timers:
-        // - Hover/click/deck/orb animations auto-drive silky VSync-locked 60–120 FPS via `ctx.animate_*`
-        // - Live animated RGB pushes cleanly from `backend.rs` ONLY when frames actually change
-        // - Tab entrance glide finishes smoothly in 180ms then idles cleanly!
+        // Repaint on demand: egui drives hover/deck animations automatically, and the
+        // backend triggers repaints when telemetry or lighting preview frames arrive.
         if self.visible && self.tab_switched_at.elapsed() < Duration::from_millis(190) {
             ctx.request_repaint();
         } else if self.backend.learn_fn_space_until.is_some() {
@@ -958,14 +951,22 @@ impl eframe::App for KestrelApp {
                         .inner_margin(egui::Margin::symmetric(14, 8))
                         .show(ui, |ui| {
                             ui.set_min_width(ui.available_width());
+                            let text_w = (ui.available_width() - 78.0).max(160.0);
                             ui.horizontal(|ui| {
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(err)
-                                            .font(theme::mono(11.0))
-                                            .color(ACCENT_PERF),
-                                    )
-                                    .wrap(),
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(text_w, 0.0),
+                                    egui::Layout::top_down(egui::Align::LEFT),
+                                    |ui| {
+                                        ui.set_max_width(text_w);
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(err)
+                                                    .font(theme::mono(11.0))
+                                                    .color(ACCENT_PERF),
+                                            )
+                                            .wrap(),
+                                        );
+                                    },
                                 );
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
@@ -1023,7 +1024,13 @@ impl eframe::App for KestrelApp {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui.small_button("View Update").clicked() {
+                                            if rel.asset_url.is_some()
+                                                && ui.small_button("Update & Restart").clicked()
+                                            {
+                                                self.backend
+                                                    .send(BackendCmd::InstallUpdate(rel.clone()));
+                                            }
+                                            if ui.small_button("Details").clicked() {
                                                 self.switch_tab(NavTab::Hardware);
                                             }
                                         },
@@ -1034,7 +1041,7 @@ impl eframe::App for KestrelApp {
                     }
                 }
 
-                // Silky 180ms cubic ease-out vertical entrance glide when switching views
+                // 180ms cubic ease-out entrance offset on tab switch
                 let raw_t =
                     (self.tab_switched_at.elapsed().as_secs_f32() / 0.18).clamp(0.0, 1.0);
                 let ease = 1.0 - (1.0 - raw_t).powi(3);
@@ -1070,7 +1077,7 @@ impl eframe::App for KestrelApp {
                     });
             });
 
-        // Whisper-thin matte-graphite outer chassis rim (zero harsh white glare!)
+        // Outer chassis rim
         let shell_rect = ctx.content_rect().shrink(0.5);
         ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
@@ -1085,6 +1092,9 @@ impl eframe::App for KestrelApp {
     }
 
     fn on_exit(&mut self) {
-        self.backend.send(BackendCmd::RestoreFansAndQuit);
+        if !self.quitting {
+            self.quitting = true;
+            self.backend.shutdown_and_wait();
+        }
     }
 }

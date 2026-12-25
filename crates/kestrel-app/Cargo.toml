@@ -2,7 +2,9 @@
 name = "kestrel-app"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
+homepage.workspace = true
 repository.workspace = true
 
 [[bin]]
@@ -20,7 +22,6 @@ hw-keyboard.workspace = true
 
 eframe.workspace = true
 tray-icon.workspace = true
-image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
