@@ -68,7 +68,7 @@ export function LightingLab() {
         <div className="mb-12 flex flex-wrap items-end justify-between gap-6 border-b border-white/[0.08] pb-10">
           <div className="max-w-xl">
             <p className="font-mono-tech text-[10px] uppercase tracking-[0.28em] text-white/40">
-              04 / Interactive 60 Hz Lighting Lab
+              Interactive 60 Hz Lighting Lab
             </p>
             <h2 className="mt-3 font-display text-4xl font-medium text-white sm:text-5xl">
               Hover the keys.

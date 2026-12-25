@@ -73,7 +73,7 @@ export function OrbitalShowcase() {
           <div className="relative z-10 flex items-baseline justify-between gap-4">
             <div>
               <p className="font-mono-tech text-[10px] uppercase tracking-[0.28em] text-white/40">
-                01 / Module Orbit
+                App Screens
               </p>
               <h2 className="mt-2 font-display text-3xl font-medium text-white sm:text-5xl">
                 {active.label}

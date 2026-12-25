@@ -1,165 +1,125 @@
 import { motion } from 'framer-motion';
-import { RAM_COMPARISON, RESOURCE_ROWS, WHY_SO_LEAN } from '../data/kestrelData';
+import { RAM_COMPARISON, SETUP_STEPS } from '../data/kestrelData';
 
 const GAUGES = [
   { value: '11', unit: 'MB', label: 'Tray Idle RAM', pct: 0.14 },
   { value: '19', unit: 'MB', label: 'Active Window', pct: 0.22 },
   { value: '0.7', unit: 'ms', label: '60 Hz HID Commit', pct: 0.92 },
-  { value: '0.0', unit: '%', label: 'Static RGB CPU', pct: 0.04 },
+  { value: '0.0', unit: '%', label: 'Idle RGB CPU', pct: 0.04 },
 ];
 
-/** Stark monochromatic radial arc gauges + RAM comparison (InSpace inspired). */
+/** Clean, minimalist resource gauges + comparison bars + 3-step setup. */
 export function ResourceSection() {
   const maxMb = 560;
-  const r = 34;
+  const r = 32;
   const c = 2 * Math.PI * r;
 
   return (
-    <section id="metrics" className="relative border-t border-white/[0.06] bg-[#050507] px-6 py-24 lg:px-12 lg:py-32">
-      <div className="mx-auto max-w-[1380px]">
-        <div className="grid gap-8 border-b border-white/[0.08] pb-12 lg:grid-cols-[1.2fr_1fr] lg:items-end">
-          <div>
-            <p className="font-mono-tech text-[10px] uppercase tracking-[0.28em] text-white/40">
-              02 / Measured Footprint
-            </p>
-            <h2 className="mt-3 font-display text-4xl font-medium leading-[1.06] text-white sm:text-6xl">
-              Forty times lighter
-              <br />
-              <span className="text-white/40">than Lenovo Vantage.</span>
-            </h2>
-          </div>
-          <p className="max-w-md text-[14px] leading-relaxed text-white/55">
-            Measured live on a Lenovo LOQ 83DV (16-thread CPU, RTX dGPU, Windows 11 x64). Built so battery goes to your work — never to a background hardware utility.
+    <section
+      id="metrics"
+      className="relative border-t border-white/[0.06] bg-[#050507] px-6 py-24 lg:px-10 lg:py-32"
+    >
+      <div className="mx-auto max-w-[1220px]">
+        <div className="mb-14 text-center">
+          <p className="font-mono-tech text-[10px] uppercase tracking-[0.3em] text-white/40">
+            Resource Footprint
+          </p>
+          <h2 className="mt-4 font-display text-3xl font-medium text-white sm:text-5xl">
+            40× lighter than Lenovo Vantage.
+          </h2>
+          <p className="mx-auto mt-3 max-w-lg text-[13px] text-white/45">
+            Pure native Rust + DX12 LowPower renderer. Keeps your RTX dGPU asleep in D3cold.
           </p>
         </div>
 
-        {/* 4 Stark Aerospace Radial Arc Gauges */}
-        <div className="grid grid-cols-2 divide-x divide-y divide-white/[0.07] border-b border-white/[0.08] sm:grid-cols-4 sm:divide-y-0">
+        {/* 4 Stark Monochrome Radial Gauges */}
+        <div className="grid grid-cols-2 divide-x divide-y divide-white/[0.06] border-y border-white/[0.06] sm:grid-cols-4 sm:divide-y-0">
           {GAUGES.map((g, idx) => (
             <motion.div
               key={g.label}
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.55, delay: idx * 0.08 }}
-              className="flex flex-col items-start px-5 py-10 sm:px-8"
+              transition={{ duration: 0.55, delay: idx * 0.07 }}
+              className="flex flex-col items-center py-10 text-center"
             >
-              <svg viewBox="0 0 84 84" className="h-16 w-16" aria-hidden="true">
+              <svg viewBox="0 0 80 80" className="h-14 w-14" aria-hidden="true">
                 <circle
-                  cx="42"
-                  cy="42"
+                  cx="40"
+                  cy="40"
                   r={r}
                   fill="none"
                   stroke="rgba(255,255,255,0.08)"
-                  strokeWidth="2"
+                  strokeWidth="1.75"
                 />
                 <motion.circle
-                  cx="42"
-                  cy="42"
+                  cx="40"
+                  cy="40"
                   r={r}
                   fill="none"
                   stroke="#FFFFFF"
-                  strokeWidth="2.5"
+                  strokeWidth="2"
                   strokeLinecap="round"
                   strokeDasharray={c}
                   initial={{ strokeDashoffset: c }}
                   whileInView={{ strokeDashoffset: c * (1 - g.pct) }}
                   viewport={{ once: true, amount: 0.3 }}
-                  transition={{ duration: 1.1, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                  transform="rotate(-90 42 42)"
+                  transition={{ duration: 1.05, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
+                  transform="rotate(-90 40 40)"
                 />
               </svg>
-              <div className="mt-6 flex items-baseline gap-1.5">
-                <span className="font-display text-4xl font-medium tracking-tight text-white sm:text-5xl">
+              <div className="mt-5 flex items-baseline gap-1">
+                <span className="font-display text-3xl font-medium text-white sm:text-4xl">
                   {g.value}
                 </span>
-                <span className="font-mono-tech text-xs text-white/45">{g.unit}</span>
+                <span className="font-mono-tech text-[11px] text-white/40">{g.unit}</span>
               </div>
-              <span className="mt-2 font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/45">
+              <span className="mt-1.5 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/40">
                 {g.label}
               </span>
             </motion.div>
           ))}
         </div>
 
-        {/* Clean Monochrome Comparison Bars */}
-        <div className="mt-16 grid gap-12 lg:grid-cols-[1.2fr_1fr]">
-          <div className="space-y-7">
-            <h3 className="font-mono-tech text-[11px] uppercase tracking-[0.24em] text-white/45">
-              Working-Set Memory Comparison (MB)
-            </h3>
-            {RAM_COMPARISON.map((row, idx) => (
-              <div key={row.name}>
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <div>
-                    <span className={`text-sm ${row.highlight ? 'font-medium text-white' : 'text-white/50'}`}>
-                      {row.name}
-                    </span>
-                    <span className="ml-3 hidden text-xs text-white/30 sm:inline">{row.note}</span>
-                  </div>
-                  <span
-                    className={`font-mono-tech text-xs ${
-                      row.highlight ? 'text-white' : 'text-white/45'
-                    }`}
-                  >
-                    {row.label}
-                  </span>
-                </div>
-                <div className="h-[3px] w-full bg-white/[0.08]">
-                  <motion.div
-                    initial={{ scaleX: 0 }}
-                    whileInView={{ scaleX: 1 }}
-                    viewport={{ once: true, amount: 0.4 }}
-                    transition={{ duration: 0.9, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                    style={{ width: `${Math.max(3, (row.mb / maxMb) * 100)}%` }}
-                    className={`h-full origin-left ${row.highlight ? 'bg-white' : 'bg-white/25'}`}
-                  />
-                </div>
+        {/* Minimal RAM Comparison Bars */}
+        <div className="mx-auto mt-16 max-w-3xl space-y-6">
+          {RAM_COMPARISON.map((row, idx) => (
+            <div key={row.name}>
+              <div className="mb-2 flex items-baseline justify-between gap-2 text-xs">
+                <span className={row.highlight ? 'font-medium text-white' : 'text-white/45'}>
+                  {row.name}
+                </span>
+                <span className={`font-mono-tech ${row.highlight ? 'text-white' : 'text-white/40'}`}>
+                  {row.label}
+                </span>
               </div>
-            ))}
-          </div>
-
-          {/* 5 Concise Engineering Principles */}
-          <div className="divide-y divide-white/[0.07] border-y border-white/[0.07]">
-            {WHY_SO_LEAN.map((item) => (
-              <div key={item.title} className="grid grid-cols-[90px_1fr] gap-4 py-4">
-                <div className="font-mono-tech text-[11px] text-white/80">
-                  {item.stat}{' '}
-                  <span className="text-[10px] text-white/35">{item.unit}</span>
-                </div>
-                <div>
-                  <h4 className="text-xs font-medium text-white">{item.title}</h4>
-                  <p className="mt-1 text-[12px] leading-relaxed text-white/45">{item.desc}</p>
-                </div>
+              <div className="h-[2px] w-full bg-white/[0.08]">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  whileInView={{ scaleX: 1 }}
+                  viewport={{ once: true, amount: 0.4 }}
+                  transition={{ duration: 0.85, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ width: `${Math.max(3, (row.mb / maxMb) * 100)}%` }}
+                  className={`h-full origin-left ${row.highlight ? 'bg-white' : 'bg-white/25'}`}
+                />
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
 
-        {/* Clean Hairline State Table */}
-        <div className="mt-16 overflow-x-auto border-t border-white/[0.08]">
-          <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-white/[0.08] font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/35">
-                <th className="py-4 pr-6 font-normal">State / Workload</th>
-                <th className="py-4 pr-6 font-normal">RAM</th>
-                <th className="py-4 pr-6 font-normal">CPU</th>
-                <th className="py-4 pr-6 font-normal">dGPU</th>
-                <th className="py-4 font-normal">Behavior</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.06]">
-              {RESOURCE_ROWS.map((row) => (
-                <tr key={row.state} className="transition-colors hover:bg-white/[0.025]">
-                  <td className="py-4 pr-6 font-medium text-white/90">{row.state}</td>
-                  <td className="py-4 pr-6 font-mono-tech text-white">{row.ram}</td>
-                  <td className="py-4 pr-6 font-mono-tech text-white/75">{row.cpu}</td>
-                  <td className="py-4 pr-6 font-mono-tech text-white/60">{row.dgpu}</td>
-                  <td className="py-4 text-white/45">{row.behavior}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Compact 3-Step First-Time Setup */}
+        <div className="mt-24 grid gap-10 border-t border-white/[0.06] pt-14 md:grid-cols-3">
+          {SETUP_STEPS.map((s) => (
+            <div key={s.step}>
+              <span className="font-mono-tech text-[10px] tracking-[0.22em] text-white/35">
+                {s.step}
+              </span>
+              <h3 className="mt-2.5 font-display text-base font-medium leading-snug text-white">
+                {s.title}
+              </h3>
+              <p className="mt-2.5 text-[12.5px] leading-relaxed text-white/45">{s.body}</p>
+            </div>
+          ))}
         </div>
       </div>
     </section>

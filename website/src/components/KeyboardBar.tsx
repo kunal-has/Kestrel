@@ -2,9 +2,8 @@ import { useEffect } from 'react';
 
 const SHORTCUTS = [
   { key: 'H', label: 'HOME', target: 'top' },
-  { key: 'O', label: 'ORBIT', target: 'orbit' },
+  { key: 'O', label: 'SCREENS', target: 'orbit' },
   { key: 'M', label: 'RAM', target: 'metrics' },
-  { key: 'G', label: 'SCREENS', target: 'gallery' },
   { key: 'L', label: 'RGB', target: 'lighting' },
   { key: 'D', label: 'DOWNLOAD', target: 'download' },
 ];
@@ -30,9 +29,9 @@ export function KeyboardBar() {
       className="fixed bottom-0 left-0 right-0 z-30 hidden border-t border-white/[0.06] bg-[#050507]/88 backdrop-blur-xl lg:block"
       aria-label="Keyboard shortcuts"
     >
-      <div className="mx-auto flex h-9 max-w-[1380px] items-center justify-between px-12 font-mono-tech text-[9.5px] uppercase tracking-[0.2em] text-white/35">
-        <span>Keyboard nav</span>
-        <div className="flex items-center gap-5">
+      <div className="mx-auto flex h-9 max-w-[1320px] items-center justify-between px-10 font-mono-tech text-[9.5px] uppercase tracking-[0.2em] text-white/35">
+        <span>Keyboard</span>
+        <div className="flex items-center gap-6">
           {SHORTCUTS.map((s) => (
             <button
               key={s.key}
@@ -42,7 +41,7 @@ export function KeyboardBar() {
               }
               className="transition-colors hover:text-white"
             >
-              <span className="mr-1.5 text-white/80">^{s.key}</span>
+              <span className="mr-1.5 text-white/75">^{s.key}</span>
               {s.label}
             </button>
           ))}
