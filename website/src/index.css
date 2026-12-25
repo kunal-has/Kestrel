@@ -25,6 +25,14 @@
     min-height: 100vh;
     overflow-x: clip;
     background-color: var(--void);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  ::selection {
+    background: transparent;
+    color: inherit;
   }
 
   h1,
