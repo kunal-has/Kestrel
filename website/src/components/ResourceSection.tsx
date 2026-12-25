@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useInView } from 'framer-motion';
 import { RAM_COMPARISON } from '../data/kestrelData';
+import { GlassPanel } from './GlassPanel';
 
 const GAUGES = [
   { target: 11, decimals: 0, unit: 'MB', label: 'Tray Idle RAM', pct: 0.14 },
@@ -73,41 +74,49 @@ export function ResourceSection() {
               whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
               viewport={{ once: true, amount: 0.35 }}
               transition={{ duration: 0.55, delay: idx * 0.07 }}
-              whileHover={{ y: -4 }}
-              className="glass-tile flex flex-col items-center px-4 py-9 text-center"
             >
-              <svg viewBox="0 0 80 80" className="h-14 w-14" aria-hidden="true">
-                <circle cx="40" cy="40" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.5" />
-                <motion.circle
-                  cx="40"
-                  cy="40"
-                  r={r}
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.75"
-                  strokeLinecap="round"
-                  strokeDasharray={c}
-                  initial={{ strokeDashoffset: c }}
-                  whileInView={{ strokeDashoffset: c * (1 - g.pct) }}
-                  viewport={{ once: true, amount: 0.35 }}
-                  transition={{ duration: 1.1, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                  transform="rotate(-90 40 40)"
-                />
-              </svg>
-              <div className="mt-5 flex items-baseline gap-1.5">
-                <span className="font-display text-3xl text-white sm:text-4xl">
-                  <CountUp target={g.target} decimals={g.decimals} />
+              <GlassPanel
+                maxTilt={7}
+                lift={1.03}
+                className="glass-tile flex h-full flex-col items-center px-4 py-9 text-center"
+              >
+                <svg viewBox="0 0 80 80" className="h-14 w-14" aria-hidden="true">
+                  <circle cx="40" cy="40" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.5" />
+                  <motion.circle
+                    cx="40"
+                    cy="40"
+                    r={r}
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="2.75"
+                    strokeLinecap="round"
+                    strokeDasharray={c}
+                    initial={{ strokeDashoffset: c }}
+                    whileInView={{ strokeDashoffset: c * (1 - g.pct) }}
+                    viewport={{ once: true, amount: 0.35 }}
+                    transition={{ duration: 1.1, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                    transform="rotate(-90 40 40)"
+                  />
+                </svg>
+                <div className="mt-5 flex items-baseline gap-1.5">
+                  <span className="font-display text-3xl text-white sm:text-4xl">
+                    <CountUp target={g.target} decimals={g.decimals} />
+                  </span>
+                  <span className="font-mono-tech text-[11px] text-white/55">{g.unit}</span>
+                </div>
+                <span className="mt-1.5 font-mono-tech text-[10px] uppercase tracking-[0.14em] text-white/55">
+                  {g.label}
                 </span>
-                <span className="font-mono-tech text-[11px] text-white/55">{g.unit}</span>
-              </div>
-              <span className="mt-1.5 font-mono-tech text-[10px] uppercase tracking-[0.14em] text-white/55">
-                {g.label}
-              </span>
+              </GlassPanel>
             </motion.div>
           ))}
         </div>
 
-        <div className="glass-slab mx-auto mt-10 max-w-3xl space-y-6 rounded-[32px] p-8 sm:p-10">
+        <GlassPanel
+          maxTilt={3.5}
+          lift={1.012}
+          className="glass-slab mx-auto mt-10 max-w-3xl space-y-6 rounded-[32px] p-8 sm:p-10"
+        >
           {RAM_COMPARISON.map((row, idx) => (
             <motion.div
               key={row.name}
@@ -148,7 +157,7 @@ export function ResourceSection() {
               </div>
             </motion.div>
           ))}
-        </div>
+        </GlassPanel>
 
         <div className="mt-10 grid gap-4 md:grid-cols-3">
           {QUICK_SETUP.map((s, idx) => (
@@ -158,14 +167,14 @@ export function ResourceSection() {
               whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
               viewport={{ once: true, amount: 0.4 }}
               transition={{ duration: 0.5, delay: idx * 0.08 }}
-              whileHover={{ y: -3 }}
-              className="glass-tile p-7"
             >
-              <span className="font-mono-tech text-[10px] tracking-[0.2em] text-white/45">
-                {s.step}
-              </span>
-              <h3 className="mt-3 font-display text-base uppercase text-white">{s.title}</h3>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-white/60">{s.note}</p>
+              <GlassPanel maxTilt={6} lift={1.025} className="glass-tile h-full p-7">
+                <span className="font-mono-tech text-[10px] tracking-[0.2em] text-white/45">
+                  {s.step}
+                </span>
+                <h3 className="mt-3 font-display text-base uppercase text-white">{s.title}</h3>
+                <p className="mt-2 text-[11.5px] leading-relaxed text-white/60">{s.note}</p>
+              </GlassPanel>
             </motion.div>
           ))}
         </div>

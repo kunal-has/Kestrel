@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion';
+import { GlassPanel } from './GlassPanel';
 
 const LINE = 'The best Lenovo Vantage alternative you can find.';
 const TAGS = ['10–15 MB RAM', 'Pure Rust', 'Zero Telemetry', 'No Browser Bloat'];
@@ -37,7 +38,11 @@ export function EditorialStatement() {
       aria-label="Positioning"
       className="relative bg-transparent px-4 py-20 sm:px-6 lg:py-32"
     >
-      <div className="glass-slab mx-auto max-w-[1060px] rounded-[36px] px-6 py-16 text-center sm:px-14 sm:py-24">
+      <GlassPanel
+        maxTilt={4}
+        lift={1.014}
+        className="glass-slab mx-auto max-w-[1060px] rounded-[36px] px-6 py-16 text-center sm:px-14 sm:py-24"
+      >
         <h2 className="font-display text-2xl uppercase leading-[1.28] text-white sm:text-4xl lg:text-[3.2rem]">
           {words.map((word, i) => {
             const start = i / words.length;
@@ -69,7 +74,7 @@ export function EditorialStatement() {
             </span>
           ))}
         </motion.div>
-      </div>
+      </GlassPanel>
     </section>
   );
 }

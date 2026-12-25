@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SETUP_DOWNLOAD_URL } from '../data/kestrelData';
 import { SculpturalField } from './SculpturalField';
 import { MagneticButton } from './MagneticButton';
+import { GlassPanel } from './GlassPanel';
 
 const HERO_SLIDES = [
   {
@@ -88,7 +89,11 @@ export function Hero() {
         style={{ y: titleY, scale: titleScale, opacity: titleOpacity }}
         className="relative z-10 mx-auto w-full max-w-3xl will-change-transform"
       >
-        <div className="glass-slab flex flex-col items-center rounded-[36px] px-6 py-16 text-center sm:px-14 sm:py-20">
+        <GlassPanel
+          maxTilt={5}
+          lift={1.018}
+          className="glass-slab flex flex-col items-center rounded-[36px] px-6 py-16 text-center sm:px-14 sm:py-20"
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={current.word}
@@ -133,7 +138,7 @@ export function Hero() {
               </div>
             </motion.div>
           </AnimatePresence>
-        </div>
+        </GlassPanel>
       </motion.div>
 
       <div className="absolute bottom-9 left-0 right-0 z-20 flex flex-col items-center gap-3.5 px-6">

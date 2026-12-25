@@ -7,6 +7,7 @@ import {
 } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { APP_TABS } from '../data/kestrelData';
+import { GlassPanel } from './GlassPanel';
 
 export function OrbitalShowcase() {
   const [index, setIndex] = useState(0);
@@ -92,7 +93,14 @@ export function OrbitalShowcase() {
                 ref={cardRef}
                 key={active.id}
                 type="button"
-                onPointerMove={onTilt}
+                onPointerMove={(e) => {
+                  onTilt(e);
+                  if (e.pointerType === 'mouse' && cardRef.current) {
+                    const r = cardRef.current.getBoundingClientRect();
+                    cardRef.current.style.setProperty('--gx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+                    cardRef.current.style.setProperty('--gy', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+                  }
+                }}
                 onPointerLeave={() => {
                   rx.set(0);
                   ry.set(0);
@@ -103,8 +111,9 @@ export function OrbitalShowcase() {
                 animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
                 exit={{ opacity: 0, scale: 0.98, y: -8, filter: 'blur(4px)' }}
                 transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-                className="glass-slab w-full rounded-[32px] p-3 will-change-transform sm:p-4"
+                className="glass-slab glass-sheen w-full rounded-[32px] p-3 will-change-transform sm:p-4"
               >
+                <div className="glass-sheen-layer" aria-hidden="true" />
                 <div className="aspect-[1475/950] w-full overflow-hidden rounded-[22px] bg-[#070709]">
                   <img
                     src={active.image}
@@ -116,7 +125,11 @@ export function OrbitalShowcase() {
             </AnimatePresence>
           </div>
 
-          <aside className="glass-slab flex flex-col justify-between rounded-[32px] p-8">
+          <GlassPanel
+            maxTilt={5.5}
+            lift={1.018}
+            className="glass-slab flex h-full flex-col justify-between rounded-[32px] p-8"
+          >
             <div>
               <div className="flex items-center justify-between font-mono-tech text-[10px] uppercase tracking-[0.2em] text-white/50">
                 <span>Overview</span>
@@ -160,7 +173,7 @@ export function OrbitalShowcase() {
                 <Plus className="h-5 w-5 stroke-[1.6]" />
               </motion.button>
             </div>
-          </aside>
+          </GlassPanel>
         </div>
 
         <div className="mt-7 flex justify-center">

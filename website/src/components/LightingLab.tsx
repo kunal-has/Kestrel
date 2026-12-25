@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useInView } from 'framer-motion';
 import { LIGHTING_EFFECTS, RGB_THEMES } from '../data/kestrelData';
+import { GlassPanel } from './GlassPanel';
 
 const KEY_ROWS = [
   ['ESC', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'DEL'],
@@ -119,11 +120,8 @@ export function LightingLab() {
           </span>
         </motion.div>
 
-        <div
-          onMouseLeave={() => setHoveredKey(null)}
-          className="glass-slab overflow-x-auto rounded-[32px] p-6 sm:p-10"
-        >
-          <div className="min-w-[640px] space-y-2">
+        <GlassPanel maxTilt={2.8} lift={1.01} className="glass-slab overflow-x-auto rounded-[32px] p-6 sm:p-10">
+          <div onMouseLeave={() => setHoveredKey(null)} className="min-w-[640px] space-y-2">
             {KEY_ROWS.map((row, r) => (
               <div key={r} className="flex gap-1.5">
                 {row.map((key, c) => {
@@ -157,7 +155,7 @@ export function LightingLab() {
               </div>
             ))}
           </div>
-        </div>
+        </GlassPanel>
 
         <div className="mt-7 flex flex-col items-center gap-4 lg:flex-row lg:justify-between">
           <div className="glass-pill flex flex-wrap justify-center gap-1 rounded-full p-1.5">

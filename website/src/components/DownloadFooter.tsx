@@ -8,6 +8,7 @@ import {
 } from '../data/kestrelData';
 import { MagneticButton } from './MagneticButton';
 import { SculpturalField } from './SculpturalField';
+import { GlassPanel } from './GlassPanel';
 
 const SUPPORTED = [
   'Legion',
@@ -32,34 +33,40 @@ export function DownloadFooter() {
           <SculpturalField variant="field" />
         </div>
 
-        <div className="glass-slab relative z-10 flex w-full max-w-2xl flex-col items-center rounded-[36px] px-6 py-16 text-center sm:px-14">
-          <p className="font-mono-tech text-[10px] uppercase tracking-[0.26em] text-white/60">
-            Standalone · Windows 10 / 11 x64
-          </p>
-          <h2
-            className="mt-5 font-display text-[2.1rem] uppercase text-white sm:text-6xl"
-            style={{ letterSpacing: '0.14em', paddingLeft: '0.14em' }}
+        <div className="relative z-10 w-full max-w-2xl">
+          <GlassPanel
+            maxTilt={5}
+            lift={1.018}
+            className="glass-slab flex w-full flex-col items-center rounded-[36px] px-6 py-16 text-center sm:px-14"
           >
-            KESTREL
-          </h2>
+            <p className="font-mono-tech text-[10px] uppercase tracking-[0.26em] text-white/60">
+              Standalone · Windows 10 / 11 x64
+            </p>
+            <h2
+              className="mt-5 font-display text-[2.1rem] uppercase text-white sm:text-6xl"
+              style={{ letterSpacing: '0.14em', paddingLeft: '0.14em' }}
+            >
+              KESTREL
+            </h2>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 font-mono-tech text-[10px] uppercase tracking-[0.16em] text-white/55">
-            {SUPPORTED.map((s, i) => (
-              <span key={s} className="inline-flex items-center gap-3.5">
-                <span>{s}</span>
-                {i < SUPPORTED.length - 1 && <span className="text-white/25">·</span>}
-              </span>
-            ))}
-          </div>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 font-mono-tech text-[10px] uppercase tracking-[0.16em] text-white/55">
+              {SUPPORTED.map((s, i) => (
+                <span key={s} className="inline-flex items-center gap-3.5">
+                  <span>{s}</span>
+                  {i < SUPPORTED.length - 1 && <span className="text-white/25">·</span>}
+                </span>
+              ))}
+            </div>
 
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
-            <MagneticButton href={SETUP_DOWNLOAD_URL} variant="solid">
-              Setup · 5.93 MB
-            </MagneticButton>
-            <MagneticButton href={PORTABLE_DOWNLOAD_URL} variant="outline">
-              Portable · 12.24 MB
-            </MagneticButton>
-          </div>
+            <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+              <MagneticButton href={SETUP_DOWNLOAD_URL} variant="solid">
+                Setup · 5.93 MB
+              </MagneticButton>
+              <MagneticButton href={PORTABLE_DOWNLOAD_URL} variant="outline">
+                Portable · 12.24 MB
+              </MagneticButton>
+            </div>
+          </GlassPanel>
         </div>
       </div>
 
