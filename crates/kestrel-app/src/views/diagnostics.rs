@@ -288,7 +288,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
             };
             egui::Frame::new()
                 .fill(row_bg)
-                .corner_radius(CornerRadius::same(8))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(egui::Margin::symmetric(8, 5))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
@@ -379,7 +379,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                 };
                 egui::Frame::new()
                     .fill(row_bg)
-                    .corner_radius(CornerRadius::same(8))
+                    .corner_radius(CornerRadius::same(2))
                     .inner_margin(egui::Margin::symmetric(8, 5))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());

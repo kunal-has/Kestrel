@@ -77,10 +77,10 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                     } else {
                         BORDER_PILL
                     };
-                    p.rect_filled(rect, CornerRadius::same(14), bg);
+                    p.rect_filled(rect, CornerRadius::same(2), bg);
                     p.rect_stroke(
                         rect,
-                        CornerRadius::same(14),
+                        CornerRadius::same(2),
                         Stroke::new(1.0, border),
                         egui::StrokeKind::Inside,
                     );
@@ -88,21 +88,21 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                         Pos2::new(rect.center().x, rect.center().y - 6.5),
                         Align2::CENTER_CENTER,
                         format!("{hz} Hz"),
-                        theme::mono(14.0),
+                        theme::display(15.0),
                         if active { TEXT_ON_LIGHT } else { TEXT_PRIMARY },
                     );
                     let tag = if hz <= 60 {
-                        "Battery"
+                        "BATTERY"
                     } else if hz >= 144 {
-                        "High-Hz"
+                        "HIGH-HZ"
                     } else {
-                        "Smooth"
+                        "SMOOTH"
                     };
                     p.text(
                         Pos2::new(rect.center().x, rect.center().y + 10.5),
                         Align2::CENTER_CENTER,
                         tag,
-                        theme::sans(9.5),
+                        theme::mono(10.0),
                         if active {
                             TEXT_ON_LIGHT_MUTED
                         } else {
@@ -286,7 +286,8 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                 ui.add_space(8.0);
                 egui::Frame::new()
                     .fill(BG_INSET)
-                    .corner_radius(CornerRadius::same(12))
+                    .stroke(Stroke::new(1.0, crate::theme::BORDER_HAIRLINE))
+                    .corner_radius(CornerRadius::same(2))
                     .inner_margin(egui::Margin::same(10))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());

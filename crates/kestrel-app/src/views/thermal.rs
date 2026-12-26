@@ -50,9 +50,9 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut ThermalU
     // Safety Override Alert if active
     if backend.fan_status.safety_override_active {
         egui::Frame::new()
-            .fill(Color32::from_rgb(0x28, 0x0E, 0x10))
+            .fill(Color32::from_rgb(0x1C, 0x0C, 0x0E))
             .stroke(Stroke::new(1.0, ACCENT_PERF))
-            .corner_radius(CornerRadius::same(14))
+            .corner_radius(CornerRadius::same(2))
             .inner_margin(egui::Margin::symmetric(14, 8))
             .show(ui, |ui| {
                 let reason = backend
@@ -63,9 +63,9 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut ThermalU
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(format!(
-                            "SAFETY OVERRIDE ACTIVE: {reason} — forcing 100% cooling"
+                            "[SAFETY OVERRIDE] {reason} — forcing 100% cooling"
                         ))
-                        .font(theme::mono(11.0))
+                        .font(theme::mono(10.0))
                         .color(ACCENT_PERF),
                     )
                     .wrap(),
@@ -74,7 +74,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut ThermalU
         ui.add_space(10.0);
     }
 
-    // 1. Focal Sculpted Hero Card
+    // 1. Focal Architectural Telemetry & Curve Panel
     theme::hero_card(ui, Some(mode_acc), |ui| {
         theme::bento_header(
             ui,
@@ -95,12 +95,12 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut ThermalU
         );
         ui.add_space(10.0);
 
-        // Recessed telemetry stat strip
+        // Architectural 4-column telemetry KPI strip
         egui::Frame::new()
             .fill(BG_INSET)
             .stroke(Stroke::new(1.0, BORDER_HAIRLINE))
-            .corner_radius(CornerRadius::same(14))
-            .inner_margin(egui::Margin::symmetric(14, 10))
+            .corner_radius(CornerRadius::same(2))
+            .inner_margin(egui::Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 let snap = backend.telemetry.as_ref();
                 let cpu_t = snap
@@ -285,11 +285,11 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut ThermalU
                 if ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new("Reset")
-                                .font(theme::sans(11.5))
+                            egui::RichText::new("RESET")
+                                .font(theme::mono(11.5))
                                 .color(TEXT_PRIMARY),
                         )
-                        .corner_radius(CornerRadius::same(14)),
+                        .corner_radius(CornerRadius::same(2)),
                     )
                     .clicked()
                 {
@@ -440,7 +440,7 @@ fn kv_block(ui: &mut egui::Ui, label: &str, value: &str) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(label)
-                    .font(theme::sans(9.5))
+                    .font(theme::mono(10.0))
                     .color(TEXT_MUTED),
             )
             .truncate(),
@@ -449,7 +449,7 @@ fn kv_block(ui: &mut egui::Ui, label: &str, value: &str) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(value)
-                    .font(theme::mono(13.0))
+                    .font(theme::display(15.0))
                     .color(TEXT_PRIMARY),
             )
             .truncate(),
@@ -513,10 +513,10 @@ fn draw_curve_editor(
         Color32::from_rgba_unmultiplied(0xF2, 0x55, 0x55, 210),
     );
 
-    p.rect_filled(plot, CornerRadius::same(12), BG_INSET);
+    p.rect_filled(plot, CornerRadius::same(2), BG_INSET);
     p.rect_stroke(
         plot,
-        CornerRadius::same(12),
+        CornerRadius::same(2),
         Stroke::new(1.0, BORDER_HAIRLINE),
         egui::StrokeKind::Inside,
     );
@@ -554,8 +554,8 @@ fn draw_curve_editor(
     let safety_rect = Rect::from_min_max(Pos2::new(sx, plot.min.y + 2.0), Pos2::new(plot.max.x - 2.0, plot.max.y - 2.0));
     p.rect_filled(
         safety_rect,
-        CornerRadius::same(8),
-        Color32::from_rgba_unmultiplied(0xF2, 0x55, 0x55, 22),
+        CornerRadius::same(2),
+        Color32::from_rgba_unmultiplied(0xF2, 0x55, 0x55, 20),
     );
     let mut hy = safety_rect.min.y;
     while hy < safety_rect.max.y + safety_rect.width() {
@@ -697,10 +697,10 @@ fn draw_curve_editor(
             let tx = sp.x.clamp(plot.min.x + 42.0, plot.max.x - 42.0);
             let ty = (sp.y - 20.0).max(plot.min.y + 12.0);
             let pill = Rect::from_center_size(Pos2::new(tx, ty), Vec2::new(82.0, 19.0));
-            p.rect_filled(pill, CornerRadius::same(8), Color32::from_rgb(0x18, 0x1A, 0x20));
+            p.rect_filled(pill, CornerRadius::same(2), Color32::from_rgb(0x14, 0x16, 0x1D));
             p.rect_stroke(
                 pill,
-                CornerRadius::same(8),
+                CornerRadius::same(2),
                 Stroke::new(1.0, BORDER_HAIRLINE),
                 egui::StrokeKind::Inside,
             );

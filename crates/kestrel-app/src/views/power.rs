@@ -65,13 +65,12 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(format!("{pct}%"))
-                        .font(theme::mono(26.0))
-                        .color(TEXT_PRIMARY)
-                        .strong(),
+                        .font(theme::display(28.0))
+                        .color(TEXT_PRIMARY),
                 );
-                ui.add_space(8.0);
+                ui.add_space(10.0);
                 ui.vertical(|ui| {
-                    ui.add_space(4.0);
+                    ui.add_space(5.0);
                     widgets::battery_cell_bar(
                         ui,
                         pct,
@@ -140,7 +139,10 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
             if !backend.bat_watt_hist.is_empty() {
                 ui.add_space(10.0);
                 let watt_acc = if b.charging { ACCENT_OK } else { ACCENT_QUIET };
-                widgets::draw_sparkline(ui, &backend.bat_watt_hist, -65.0, 95.0, watt_acc, 36.0);
+                ui.columns(2, |cols| {
+                    widgets::draw_sparkline(&mut cols[0], &backend.bat_watt_hist, -65.0, 95.0, watt_acc, 56.0);
+                    widgets::block_heatmap(&mut cols[1], &backend.bat_watt_hist, -45.0, 80.0, watt_acc, 3, 16);
+                });
             }
 
             if b.manufacturer.is_some() || b.device_name.is_some() {
@@ -476,14 +478,14 @@ fn kv(ui: &mut egui::Ui, label: &str, value: &str) {
     ui.vertical(|ui| {
         ui.label(
             egui::RichText::new(label)
-                .font(theme::sans(9.5))
+                .font(theme::mono(10.0))
                 .color(TEXT_MUTED),
         );
         ui.add_space(2.0);
         ui.add(
             egui::Label::new(
                 egui::RichText::new(value)
-                    .font(theme::mono(13.5))
+                    .font(theme::display(15.0))
                     .color(TEXT_PRIMARY),
             )
             .truncate(),

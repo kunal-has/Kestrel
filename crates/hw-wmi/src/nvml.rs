@@ -38,10 +38,7 @@ static NVML_TABLE: OnceLock<NvmlTable> = OnceLock::new();
 
 #[cfg(windows)]
 fn nvml_dll_exists() -> bool {
-    std::path::Path::new(r"C:\Windows\System32\nvml.dll").exists()
-        || std::env::var_os("WINDIR")
-            .map(|w| std::path::PathBuf::from(w).join("System32").join("nvml.dll").exists())
-            .unwrap_or(false)
+    hw_core::system32_dir().join("nvml.dll").exists()
 }
 
 #[cfg(windows)]
@@ -51,12 +48,14 @@ fn nvml_table() -> Result<&'static NvmlTable, String> {
     }
     use windows::core::{s, w};
     use windows::Win32::Foundation::FreeLibrary;
-    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows::Win32::System::LibraryLoader::{
+        GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    };
 
     unsafe {
-        let lib = LoadLibraryW(w!("nvml.dll"))
-            .or_else(|_| LoadLibraryW(w!(r"C:\Windows\System32\nvml.dll")))
-            .map_err(|e| format!("LoadLibraryW(nvml.dll): {e}"))?;
+        // Strictly load from System32 only (prevents DLL search-order hijacking).
+        let lib = LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)
+            .map_err(|e| format!("LoadLibraryExW(nvml.dll): {e}"))?;
 
         let load_res = (|| -> Result<NvmlTable, String> {
             let init: FnNvmlInitV2 = std::mem::transmute(

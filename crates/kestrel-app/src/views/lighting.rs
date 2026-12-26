@@ -1109,34 +1109,55 @@ fn draw_presets_panel(
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if ui.small_button("Import").clicked() {
-                    let parsed = serde_json::from_str::<Vec<LightingProfile>>(&state.import_buf)
-                        .or_else(|_| {
-                            serde_json::from_str::<LightingProfile>(&state.import_buf)
-                                .map(|single| vec![single])
-                        });
-                    match parsed {
-                        Ok(mut items) => {
-                            let now_ms = chrono::Utc::now().timestamp_millis();
-                            let count = items.len();
-                            for (i, item) in items.iter_mut().enumerate() {
-                                let collides = !item.id.starts_with("user-")
-                                    || user_presets.iter().any(|p| p.id == item.id);
-                                if collides {
-                                    item.id = format!("user-{}-{}", now_ms, i);
+                    const MAX_IMPORT_BYTES: usize = 256 * 1024;
+                    const MAX_USER_PRESETS: usize = 50;
+                    if state.import_buf.len() > MAX_IMPORT_BYTES {
+                        state.preset_status = Some((
+                            "Import rejected: JSON exceeds 256 KB limit".to_string(),
+                            false,
+                        ));
+                    } else {
+                        let parsed = serde_json::from_str::<Vec<LightingProfile>>(&state.import_buf)
+                            .or_else(|_| {
+                                serde_json::from_str::<LightingProfile>(&state.import_buf)
+                                    .map(|single| vec![single])
+                            });
+                        match parsed {
+                            Ok(mut items) => {
+                                let remaining = MAX_USER_PRESETS.saturating_sub(user_presets.len());
+                                items.truncate(remaining);
+                                let now_ms = chrono::Utc::now().timestamp_millis();
+                                let count = items.len();
+                                for (i, item) in items.iter_mut().enumerate() {
+                                    let collides = !item.id.starts_with("user-")
+                                        || user_presets.iter().any(|p| p.id == item.id);
+                                    if collides {
+                                        item.id = format!("user-{}-{}", now_ms, i);
+                                    }
+                                    let clean_name: String = item
+                                        .name
+                                        .trim()
+                                        .chars()
+                                        .filter(|c| !c.is_control())
+                                        .take(64)
+                                        .collect();
+                                    item.name = if clean_name.is_empty() {
+                                        format!("Imported {}", i + 1)
+                                    } else {
+                                        clean_name
+                                    };
+                                    sanitize_imported_profile(item);
                                 }
-                                if item.name.trim().is_empty() {
-                                    item.name = format!("Imported {}", i + 1);
-                                }
+                                user_presets.extend(items);
+                                presets_changed = true;
+                                state.import_buf.clear();
+                                state.import_open = false;
+                                state.preset_status =
+                                    Some((format!("Imported {count} preset(s)"), true));
                             }
-                            user_presets.extend(items);
-                            presets_changed = true;
-                            state.import_buf.clear();
-                            state.import_open = false;
-                            state.preset_status =
-                                Some((format!("Imported {count} preset(s)"), true));
-                        }
-                        Err(e) => {
-                            state.preset_status = Some((format!("Invalid JSON: {e}"), false));
+                            Err(e) => {
+                                state.preset_status = Some((format!("Invalid JSON: {e}"), false));
+                            }
                         }
                     }
                 }
@@ -1453,18 +1474,18 @@ fn theme_row(ui: &mut egui::Ui, state: &mut LightingUiState, params: &mut Effect
                 act_t,
             );
             let p = ui.painter();
-            p.rect_filled(rect, CornerRadius::same(13), fill);
+            p.rect_filled(rect, CornerRadius::same(2), fill);
             p.rect_stroke(
                 rect,
-                CornerRadius::same(13),
+                CornerRadius::same(2),
                 Stroke::new(1.0, border),
                 egui::StrokeKind::Inside,
             );
             for (i, &c) in stops.iter().take(3).enumerate() {
                 let cx = rect.min.x + 10.0 + i as f32 * 8.5;
-                p.circle_filled(
-                    Pos2::new(cx, rect.center().y),
-                    3.2,
+                p.rect_filled(
+                    Rect::from_center_size(Pos2::new(cx, rect.center().y), Vec2::splat(5.5)),
+                    CornerRadius::same(1),
                     Color32::from_rgb(c.r, c.g, c.b),
                 );
             }
@@ -2030,7 +2051,7 @@ fn draw_wireframe_keyboard(
     let (rect, resp) = ui.allocate_exact_size(desired, sense);
     let p = ui.painter();
 
-    p.rect_filled(rect, CornerRadius::same(14), BG_INSET);
+    p.rect_filled(rect, CornerRadius::same(2), BG_INSET);
     // Subtle 4-zone ambient RGB deck glow behind keycaps!
     let is_off_preview = profile.id == "off" || profile.brightness == 0;
     if !is_off_preview {
@@ -2042,14 +2063,14 @@ fn draw_wireframe_keyboard(
             );
             p.rect_filled(
                 glow_rect,
-                CornerRadius::same(10),
+                CornerRadius::same(2),
                 Color32::from_rgba_unmultiplied(zc.r, zc.g, zc.b, 20),
             );
         }
     }
     p.rect_stroke(
         rect,
-        CornerRadius::same(14),
+        CornerRadius::same(2),
         Stroke::new(1.0, BORDER_HAIRLINE),
         egui::StrokeKind::Inside,
     );
@@ -2406,4 +2427,38 @@ fn slider_row_changed(
         );
     });
     changed
+}
+
+fn clamp_finite(v: &mut f32, min: f32, max: f32, default: f32) {
+    if !v.is_finite() {
+        *v = default;
+    } else {
+        *v = v.clamp(min, max);
+    }
+}
+
+fn sanitize_imported_profile(p: &mut LightingProfile) {
+    p.brightness = p.brightness.min(100);
+    if p.per_key_colors.len() > 128 {
+        let keys_to_keep: Vec<u8> = p.per_key_colors.keys().copied().take(128).collect();
+        p.per_key_colors.retain(|k, _| keys_to_keep.contains(k));
+    }
+    let pr = &mut p.params;
+    clamp_finite(&mut pr.speed, 0.1, 4.0, 1.0);
+    clamp_finite(&mut pr.breathe_floor, 0.0, 0.8, 0.08);
+    clamp_finite(&mut pr.wave_spread, 0.2, 3.0, 1.0);
+    clamp_finite(&mut pr.screen_vibrance, 0.5, 3.0, 1.5);
+    pr.screen_smoothness_ms = pr.screen_smoothness_ms.clamp(20, 600);
+    clamp_finite(&mut pr.screen_floor, 0.0, 0.5, 0.0);
+    clamp_finite(&mut pr.music_sensitivity, 0.2, 3.0, 1.0);
+    pr.music_smoothness_ms = pr.music_smoothness_ms.clamp(40, 400);
+    clamp_finite(&mut pr.music_idle_floor, 0.0, 0.5, 0.08);
+    clamp_finite(&mut pr.music_bleed, 0.0, 0.5, 0.08);
+    pr.reactive_fade_ms = pr.reactive_fade_ms.clamp(60, 2000);
+    clamp_finite(&mut pr.reactive_base_glow, 0.0, 0.6, 0.10);
+    clamp_finite(&mut pr.aurora_contrast, 0.5, 2.5, 1.2);
+    clamp_finite(&mut pr.comet_tail, 0.1, 0.9, 0.35);
+    clamp_finite(&mut pr.comet_bg_dim, 0.0, 0.4, 0.05);
+    clamp_finite(&mut pr.fire_intensity, 0.2, 2.5, 1.0);
+    clamp_finite(&mut pr.star_density, 0.1, 1.0, 0.5);
 }

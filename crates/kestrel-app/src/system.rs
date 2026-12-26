@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicI8, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use hw_core::{
-    silent_command, DisplayCapabilities, FanController, ScheduledTaskStatus, ServiceStatus,
+    silent_system_command, DisplayCapabilities, FanController, ScheduledTaskStatus, ServiceStatus,
 };
 use parking_lot::RwLock;
 use tracing::{info, warn};
@@ -289,7 +289,7 @@ pub fn set_windows_dynamic_lighting(enabled: bool) -> Result<bool, String> {
 // Task Scheduler autostart (elevated, --minimized)
 
 pub fn is_autostart_enabled() -> bool {
-    let Ok(out) = silent_command("schtasks.exe")
+    let Ok(out) = silent_system_command("schtasks.exe")
         .args(["/Query", "/TN", AUTOSTART_TASK_NAME])
         .output()
     else {
@@ -298,9 +298,17 @@ pub fn is_autostart_enabled() -> bool {
     out.status.success()
 }
 
+fn is_unsafe_autostart_location(exe: &std::path::Path) -> bool {
+    let low = exe.to_string_lossy().to_ascii_lowercase();
+    low.contains(r"\downloads\")
+        || low.contains(r"\desktop\")
+        || low.contains(r"\appdata\local\temp\")
+        || low.contains(r"\windows\temp\")
+}
+
 pub fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
     if !enabled {
-        let out = silent_command("schtasks.exe")
+        let out = silent_system_command("schtasks.exe")
             .args(["/Delete", "/TN", AUTOSTART_TASK_NAME, "/F"])
             .output()
             .map_err(|e| format!("schtasks delete failed: {e}"))?;
@@ -314,22 +322,51 @@ pub fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
     }
 
     let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
-    let tr = format!("\"{}\" --minimized", exe.display());
-    let out = silent_command("schtasks.exe")
+    if is_unsafe_autostart_location(&exe) {
+        return Err(
+            "For security, move Kestrel.exe out of Downloads/Desktop/Temp (or use the Setup installer into Program Files) before enabling Admin Startup."
+                .to_string(),
+        );
+    }
+    let xml = build_autostart_task_xml(&exe.to_string_lossy());
+    // Write XML exclusively (`create_new`) inside Admin-protected `%ProgramData%\Kestrel\tmp`
+    // rather than user-writable `%TEMP%` to prevent local TOCTOU/symlink task hijacking.
+    let tmp_dir = std::env::var_os("ProgramData")
+        .map(std::path::PathBuf::from)
+        .or_else(|| exe.parent().map(std::path::PathBuf::from))
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Kestrel")
+        .join("tmp");
+    std::fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("failed to prepare autostart staging dir: {e}"))?;
+    let stamp = format!(
+        "{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_millis()
+    );
+    let xml_path = tmp_dir.join(format!("autostart-{stamp}.xml"));
+    {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&xml_path)
+            .map_err(|e| format!("failed to create autostart task XML: {e}"))?;
+        f.write_all(xml.as_bytes())
+            .map_err(|e| format!("failed to write autostart task XML: {e}"))?;
+    }
+    let out = silent_system_command("schtasks.exe")
         .args([
             "/Create",
             "/TN",
             AUTOSTART_TASK_NAME,
-            "/TR",
-            &tr,
-            "/SC",
-            "ONLOGON",
-            "/RL",
-            "HIGHEST",
+            "/XML",
+            &xml_path.to_string_lossy(),
             "/F",
         ])
-        .output()
-        .map_err(|e| format!("schtasks create failed: {e}"))?;
+        .output();
+    let _ = std::fs::remove_file(&xml_path);
+    let out = out.map_err(|e| format!("schtasks create failed: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         let std = String::from_utf8_lossy(&out.stdout);
@@ -340,6 +377,55 @@ pub fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
         ));
     }
     Ok(true)
+}
+
+fn xml_escape(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Builds a Task Scheduler XML definition that runs elevated at logon AND never stops or blocks
+/// on battery power (`DisallowStartIfOnBatteries=false`, `StopIfGoingOnBatteries=false`).
+pub(crate) fn build_autostart_task_xml(exe_path: &str) -> String {
+    let escaped = xml_escape(exe_path);
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>"{escaped}"</Command>
+      <Arguments>--minimized</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"#
+    )
 }
 
 // Conflicting OEM services and \Lenovo\ scheduled tasks
@@ -428,7 +514,7 @@ impl ServiceManager {
 }
 
 pub fn list_lenovo_scheduled_tasks() -> Vec<ScheduledTaskStatus> {
-    let Ok(out) = silent_command("schtasks.exe")
+    let Ok(out) = silent_system_command("schtasks.exe")
         .args(["/Query", "/FO", "CSV", "/NH"])
         .output()
     else {
@@ -455,9 +541,20 @@ pub fn list_lenovo_scheduled_tasks() -> Vec<ScheduledTaskStatus> {
     tasks
 }
 
+pub(crate) fn is_allowed_lenovo_task_path(task_path: &str) -> bool {
+    task_path.to_ascii_lowercase().starts_with(r"\lenovo\")
+        && task_path.len() <= 256
+        && !task_path.contains("..")
+        && !task_path.contains('"')
+        && !task_path.chars().any(|c| c.is_control())
+}
+
 pub fn set_scheduled_task_enabled(task_path: &str, enabled: bool) -> Result<(), String> {
+    if !is_allowed_lenovo_task_path(task_path) {
+        return Err("Refusing to modify scheduled task outside \\Lenovo\\".to_string());
+    }
     let flag = if enabled { "/ENABLE" } else { "/DISABLE" };
-    let out = silent_command("schtasks.exe")
+    let out = silent_system_command("schtasks.exe")
         .args(["/Change", "/TN", task_path, flag])
         .output()
         .map_err(|e| format!("schtasks change failed: {e}"))?;
@@ -470,7 +567,7 @@ pub fn set_scheduled_task_enabled(task_path: &str, enabled: bool) -> Result<(), 
 }
 
 fn run_sc(args: &[&str]) -> Result<String, String> {
-    let out = silent_command("sc.exe")
+    let out = silent_system_command("sc.exe")
         .args(args)
         .output()
         .map_err(|e| format!("failed to invoke sc.exe: {e}"))?;
@@ -482,7 +579,7 @@ fn run_sc(args: &[&str]) -> Result<String, String> {
 }
 
 fn query_service_state(service_name: &str) -> String {
-    let Ok(out) = silent_command("sc.exe").args(["query", service_name]).output() else {
+    let Ok(out) = silent_system_command("sc.exe").args(["query", service_name]).output() else {
         return "Unknown".to_string();
     };
     let text = String::from_utf8_lossy(&out.stdout);
@@ -507,7 +604,7 @@ fn query_service_state(service_name: &str) -> String {
 }
 
 fn query_start_type(service_name: &str) -> Option<String> {
-    let out = silent_command("sc.exe").args(["qc", service_name]).output().ok()?;
+    let out = silent_system_command("sc.exe").args(["qc", service_name]).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     for line in text.lines() {
         if line.contains("START_TYPE") {
@@ -670,10 +767,18 @@ fn run_win32_power_loop() {
                 }
                 LRESULT(1)
             }
-            WM_QUERYENDSESSION | WM_ENDSESSION => {
-                warn!("Windows shutdown/logoff received; restoring BIOS Auto fan control");
-                if let Some(fan) = SAFETY_FAN.get() {
-                    restore_bios_auto_blocking(fan);
+            WM_QUERYENDSESSION => {
+                // Windows is only querying whether logoff/shutdown may proceed; do not mutate
+                // firmware twice or before another app could cancel the transition.
+                LRESULT(1)
+            }
+            WM_ENDSESSION => {
+                if wparam.0 != 0 {
+                    warn!("Windows shutdown/logoff confirmed; calming thermal mode & restoring BIOS Auto");
+                    if let Some(fan) = SAFETY_FAN.get() {
+                        restore_bios_auto_blocking(fan);
+                    }
+                    calm_thermal_on_signout();
                 }
                 LRESULT(1)
             }
@@ -725,5 +830,52 @@ fn run_win32_power_loop() {
         if let Some(h) = power_reg {
             let _ = UnregisterPowerSettingNotification(h);
         }
+    }
+}
+
+/// Steps aggressive `Performance (3)` / `Custom (255)` down to calm `Balanced (2)` on Windows
+/// sign-out/shutdown so idle background maintenance on the login screen does not surge fans.
+/// On next logon, `KestrelAutostart` re-applies the user's AC/Battery rules automatically.
+#[cfg(windows)]
+fn calm_thermal_on_signout() {
+    use hw_core::{ThermalMode, WindowsPowerMode};
+    if let Ok(session) = hw_wmi::ComWmiSession::connect(r"ROOT\WMI") {
+        if let Ok((_, raw)) =
+            session.exec_out_u32("LENOVO_GAMEZONE_DATA", "GetSmartFanMode", "Data")
+        {
+            if raw == ThermalMode::Performance.to_wmi_code()
+                || raw == ThermalMode::Custom.to_wmi_code()
+            {
+                let _ = session.exec_in_u32(
+                    "LENOVO_GAMEZONE_DATA",
+                    "SetSmartFanMode",
+                    "Data",
+                    ThermalMode::Balanced.to_wmi_code(),
+                );
+            }
+        }
+    }
+    let _ = hw_power::set_windows_power_mode(WindowsPowerMode::Balanced);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn autostart_xml_allows_battery_operation_and_escapes_path() {
+        let xml = build_autostart_task_xml(r"D:\A & B\Kestrel.exe");
+        assert!(xml.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
+        assert!(xml.contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"));
+        assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+        assert!(xml.contains(r#"<Command>"D:\A &amp; B\Kestrel.exe"</Command>"#));
+    }
+
+    #[test]
+    fn scheduled_task_allowlist_blocks_non_lenovo_and_traversal() {
+        assert!(is_allowed_lenovo_task_path(r"\Lenovo\LenovoNowTask"));
+        assert!(!is_allowed_lenovo_task_path(r"\Microsoft\Windows\Defender\Scan"));
+        assert!(!is_allowed_lenovo_task_path(r"\Lenovo\..\Microsoft\Evil"));
+        assert!(!is_allowed_lenovo_task_path(r"\Lenovo\Bad\nTask"));
     }
 }

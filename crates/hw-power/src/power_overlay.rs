@@ -35,12 +35,14 @@ fn load_powrprof_fns() -> Option<(FnPowerGetActiveOverlay, FnPowerSetActiveOverl
     use std::sync::OnceLock;
     use windows::core::{s, w};
     use windows::Win32::Foundation::FARPROC;
-    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows::Win32::System::LibraryLoader::{
+        GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    };
 
     static CACHE: OnceLock<Option<(FnPowerGetActiveOverlay, FnPowerSetActiveOverlay)>> =
         OnceLock::new();
     *CACHE.get_or_init(|| unsafe {
-        let lib = LoadLibraryW(w!("powrprof.dll")).ok()?;
+        let lib = LoadLibraryExW(w!("powrprof.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
         let get_fn: FARPROC = GetProcAddress(lib, s!("PowerGetActiveOverlayScheme"));
         let set_fn: FARPROC = GetProcAddress(lib, s!("PowerSetActiveOverlayScheme"));
         let (get_fn, set_fn) = (get_fn?, set_fn?);

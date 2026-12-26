@@ -35,7 +35,7 @@ pub use lighting::{
     ReactiveStyle, RgbColor, SmartTriggerSettings, SystemEventOverlayKind, ThermalSource,
     WaveDirection, WhiteBacklightLevel,
 };
-pub use process::silent_command;
+pub use process::{silent_command, silent_system_command, system32_dir};
 pub use telemetry::{RawSensorProbe, TelemetrySnapshot, TelemetrySource};
 pub use thermal::{
     SmartKeyAction, ThermalMode, ThermalModeEvent, ThermalProvider, UtilityKeyEvent,

@@ -188,6 +188,12 @@ pub fn load_profiles_from_dir(dir: &Path) -> HwResult<Vec<EcProfile>> {
         if file_name.eq_ignore_ascii_case("schema.json") {
             continue;
         }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > 256 * 1024 {
+            continue;
+        }
         let content = fs::read_to_string(&path).map_err(|e| HwError::Profile(e.to_string()))?;
         let mut profile: EcProfile =
             serde_json::from_str(&content).map_err(|e| HwError::Profile(format!("{file_name}: {e}")))?;

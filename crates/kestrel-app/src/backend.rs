@@ -18,7 +18,7 @@ use hw_core::{
     LightingProfile, LightingStore, ProbeLogEntry, ProbeReport, RgbColor, ScheduledTaskStatus,
     ServiceStatus, SmartKeyAction, SystemEventOverlayKind, TelemetrySnapshot, TelemetrySource,
     ThermalControlTier, ThermalMode, ThermalModeEvent, ThermalProvider, ThinkPadChargeThresholds,
-    UtilityKeyEvent, WhiteBacklightLevel,
+    UtilityKeyEvent, WhiteBacklightLevel, WindowsPowerMode,
 };
 use hw_ec::{load_profiles_from_dir, match_profile, probe_pawnio, PawnIoEcFanController};
 use hw_energydrv::{
@@ -33,7 +33,8 @@ use hw_keyboard::{
 use hw_power::{
     is_power_overlay_supported, load_power_rules, load_smart_key_action,
     probe_thinkpad_charge_thresholds, query_win32_battery, save_power_rules, save_smart_key_action,
-    set_thinkpad_charge_thresholds, PowerRules, WindowsPowerOverlayProvider,
+    set_thinkpad_charge_thresholds, set_windows_power_mode, PowerRules,
+    WindowsPowerOverlayProvider,
 };
 use hw_wmi::{
     build_lenovo_fan_table_from_bounds, is_fn_space_press, probe_gpu_topology, probe_smbios,
@@ -519,20 +520,21 @@ fn cycle_lighting_slot_debounced(
     Some(slot_name)
 }
 
-fn find_profiles_dir() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let p1 = dir.join("profiles");
-            if p1.exists() {
-                return p1;
-            }
-            let p2 = dir.join("_up_").join("profiles");
-            if p2.exists() {
-                return p2;
-            }
-        }
+/// Resolves the EC profiles directory strictly relative to the running executable.
+/// Never falls back to the process's current working directory (`.\profiles`) so an
+/// unprivileged attacker cannot inject untrusted EC profiles or PawnIO modules via CWD.
+fn find_profiles_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let p1 = dir.join("profiles");
+    if p1.is_dir() {
+        return Some(p1);
     }
-    PathBuf::from("profiles")
+    let p2 = dir.join("_up_").join("profiles");
+    if p2.is_dir() {
+        return Some(p2);
+    }
+    None
 }
 
 struct ProbedSystem {
@@ -624,7 +626,10 @@ async fn probe_all() -> (ProbedSystem, LightingStore, WhiteBacklightLevel, Think
         .unwrap_or_default();
 
     let profiles_dir = find_profiles_dir();
-    let ec_profiles = load_profiles_from_dir(&profiles_dir).unwrap_or_default();
+    let ec_profiles = profiles_dir
+        .as_deref()
+        .and_then(|d| load_profiles_from_dir(d).ok())
+        .unwrap_or_default();
     let matched_ec = match_profile(&ec_profiles, &smbios);
     let ec_status = tokio::task::spawn_blocking({
         let m = matched_ec.clone();
@@ -705,11 +710,15 @@ async fn probe_all() -> (ProbedSystem, LightingStore, WhiteBacklightLevel, Think
     {
         Arc::new(EnergyDrvFanController::new(true))
     } else if ec_status.pawnio_present && ec_status.write_enabled {
-        Arc::new(PawnIoEcFanController::new(
-            ec_status.clone(),
-            matched_ec,
-            profiles_dir,
-        ))
+        if let Some(pdir) = profiles_dir {
+            Arc::new(PawnIoEcFanController::new(
+                ec_status.clone(),
+                matched_ec,
+                pdir,
+            ))
+        } else {
+            Arc::new(ReadOnlyFanController)
+        }
     } else {
         Arc::new(ReadOnlyFanController)
     };
@@ -1074,9 +1083,12 @@ fn run_backend_thread(
                         .build()
                     {
                         if let Ok(m) = rt2.block_on(th.set_mode(mode)) {
+                            let _ = set_windows_power_mode(WindowsPowerMode::from_thermal(m));
                             emit(&tx2, &ctx2, BackendEvent::ThermalModeChanged(m));
                             if m == ThermalMode::Custom {
                                 let _ = rt2.block_on(fe.reapply_custom_curve_if_active());
+                            } else if let Some(fs) = fe.sync_external_thermal_mode(m) {
+                                emit(&tx2, &ctx2, BackendEvent::FanStatus(fs));
                             }
                         }
                     }
@@ -1101,10 +1113,15 @@ fn run_backend_thread(
         sys._fn_q = Some(spawn_fn_q_listener(fnq_tx));
         let actor_fnq = sys.lighting_actor.clone();
         let store_fnq = Arc::clone(&store_state);
+        let fan_fnq = Arc::clone(&fan_engine);
         let tx_fnq = evt_tx.clone();
         let ctx_fnq = ctx.clone();
         rt_handle.spawn(async move {
             while let Ok(ev) = fnq_rx.recv().await {
+                let _ = set_windows_power_mode(WindowsPowerMode::from_thermal(ev.mode));
+                if let Some(fs) = fan_fnq.sync_external_thermal_mode(ev.mode) {
+                    emit(&tx_fnq, &ctx_fnq, BackendEvent::FanStatus(fs));
+                }
                 sync_lighting_for_thermal_mode(&store_fnq, ev.mode, &actor_fnq, &tx_fnq, &ctx_fnq);
                 emit(&tx_fnq, &ctx_fnq, BackendEvent::FnQEvent(ev));
             }
@@ -1302,9 +1319,12 @@ fn run_backend_thread(
                     &startup_rules.on_battery
                 };
                 if let Ok(m) = rt.block_on(sys.thermal.set_mode(target.thermal_mode)) {
+                    let _ = set_windows_power_mode(WindowsPowerMode::from_thermal(m));
                     emit(&evt_tx, &ctx, BackendEvent::ThermalModeChanged(m));
                     if m == ThermalMode::Custom {
                         let _ = rt.block_on(fan_engine.reapply_custom_curve_if_active());
+                    } else if let Some(fs) = fan_engine.sync_external_thermal_mode(m) {
+                        emit(&evt_tx, &ctx, BackendEvent::FanStatus(fs));
                     }
                 }
                 if let Some(hz) = target.refresh_rate_hz {
@@ -1522,6 +1542,7 @@ fn run_backend_thread(
             BackendCmd::SetThermalMode(mode) => {
                 match rt.block_on(sys.thermal.set_mode(mode)) {
                     Ok(actual) => {
+                        let _ = set_windows_power_mode(WindowsPowerMode::from_thermal(actual));
                         emit(&evt_tx, &ctx, BackendEvent::ThermalModeChanged(actual));
                         if actual == ThermalMode::Custom {
                             let _ = rt.block_on(fan_engine.reapply_custom_curve_if_active());
@@ -1530,6 +1551,8 @@ fn run_backend_thread(
                                     emit(&evt_tx, &ctx, BackendEvent::FanPayloadUpdated(bytes));
                                 }
                             }
+                        } else if let Some(fs) = fan_engine.sync_external_thermal_mode(actual) {
+                            emit(&evt_tx, &ctx, BackendEvent::FanStatus(fs));
                         }
                     }
                     Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e.to_string())),
@@ -1835,9 +1858,12 @@ fn run_backend_thread(
                                 let target = if on_ac { &rules.on_ac } else { &rules.on_battery };
                                 match rt.block_on(sys.thermal.set_mode(target.thermal_mode)) {
                                     Ok(m) => {
+                                        let _ = set_windows_power_mode(WindowsPowerMode::from_thermal(m));
                                         emit(&evt_tx, &ctx, BackendEvent::ThermalModeChanged(m));
                                         if m == ThermalMode::Custom {
                                             let _ = rt.block_on(fan_engine.reapply_custom_curve_if_active());
+                                        } else if let Some(fs) = fan_engine.sync_external_thermal_mode(m) {
+                                            emit(&evt_tx, &ctx, BackendEvent::FanStatus(fs));
                                         }
                                     }
                                     Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e.to_string())),

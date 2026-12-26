@@ -11,10 +11,18 @@ fn store_path() -> Option<PathBuf> {
         .map(|dir| PathBuf::from(dir).join("Kestrel").join("lighting_profiles.json"))
 }
 
+const MAX_STORE_BYTES: u64 = 1024 * 1024;
+
 pub fn load_lighting_store() -> LightingStore {
     let Some(path) = store_path() else {
         return LightingStore::default();
     };
+    let Ok(meta) = fs::metadata(&path) else {
+        return LightingStore::default();
+    };
+    if meta.len() > MAX_STORE_BYTES {
+        return LightingStore::default();
+    }
     let Ok(raw) = fs::read_to_string(&path) else {
         return LightingStore::default();
     };

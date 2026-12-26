@@ -66,6 +66,11 @@ impl ThermalProvider for WmiThermalProvider {
                 let before_raw =
                     crate::methods::gamezone_call_out_u32(&session, "GetSmartFanMode").ok();
                 let target_code = mode.to_wmi_code();
+                // Skip redundant WMI writes when the EC is already in the target mode so the
+                // firmware does not reload its fan table and briefly dip fan RPM.
+                if before_raw == Some(target_code) {
+                    return Ok(mode);
+                }
                 crate::methods::gamezone_call_in_u32(&session, "SetSmartFanMode", target_code)?;
 
                 // Mandatory read-back verification after thermal mode write.

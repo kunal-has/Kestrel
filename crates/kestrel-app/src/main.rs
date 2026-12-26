@@ -37,6 +37,16 @@ fn wait_for_parent_pid_exit() {
 }
 
 fn main() -> eframe::Result {
+    // Restrict implicit Win32 DLL loading to System32 only so rogue DLLs placed beside a
+    // portable `Kestrel.exe` (e.g., in Downloads\) can never hijack the elevated process.
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::LibraryLoader::{
+            SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32,
+        };
+        let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+
     wait_for_parent_pid_exit();
     updater::cleanup_previous_update_backup();
 

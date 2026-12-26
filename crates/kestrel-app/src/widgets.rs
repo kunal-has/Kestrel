@@ -1,18 +1,17 @@
-//! Custom vector UI widgets (dials, sparklines, switches, segmented controls, and card decks).
-//! - Rotating-hover 4-point star emblem (`paint_star_emblem`, `star_action_capsule`)
-//! - Smoothly animated **Overlapping Stacked Card Deck** (`stacked_deck`) with ZERO text clipping
-//! - Interactive hover-fanning **Layered Swatch Card** (`fanned_swatch_card`) with ambient glow
-//! - Fluid spring-eased capsules (`segmented_bar`, `pill_grid`), radial arc dials, and sliders.
+//! Architectural monochrome vector UI primitives:
+//! - Crisp hairline icons, sharp toggles, sliders, segmented controls & pill grids
+//! - Segmented pill-bar rows (`segmented_meter_row`), hatched architectural radial gauges
+//!   (`hatched_radial_dial`), rolling 60-sample block intensity matrix (`block_heatmap`),
+//!   and inverted keycap shortcut badges (`keycap_hint`).
 
 use std::collections::VecDeque;
 
 use eframe::egui::{self, Align2, Color32, CornerRadius, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 
 use crate::theme::{
-    self, ACCENT_OK, ACCENT_QUIET, BG_CARD, BG_CARD_ALT, BG_ELEVATED, BG_HOVER, BG_INSET,
-    BORDER_HAIRLINE, BORDER_PILL, BORDER_STRONG, DECK_STEP_0, DECK_STEP_1, DECK_STEP_2,
-    SURFACE_LIGHT, SURFACE_LIGHT_HOVER, TEXT_MUTED, TEXT_ON_LIGHT, TEXT_ON_LIGHT_MUTED,
-    TEXT_PRIMARY, TEXT_SECONDARY,
+    self, ACCENT_OK, ACCENT_QUIET, BG_CELL_OFF, BG_ELEVATED, BG_HOVER, BG_INSET, BORDER_HAIRLINE,
+    BORDER_PILL, BORDER_STRONG, SURFACE_LIGHT, SURFACE_LIGHT_HOVER, TEXT_MUTED, TEXT_ON_LIGHT,
+    TEXT_PRIMARY, TEXT_SECONDARY, TICK_CORNER,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +27,7 @@ pub enum IconKind {
     Close,
 }
 
-/// Paints the crisp 4-point star emblem with optional smooth rotation angle.
+/// Paints a crisp 4-point star emblem with optional smooth rotation angle.
 pub fn paint_star_emblem_rot(
     painter: &egui::Painter,
     center: Pos2,
@@ -59,45 +58,58 @@ pub fn paint_star_emblem_rot(
 pub fn paint_icon(painter: &egui::Painter, rect: Rect, kind: IconKind, color: Color32) {
     let c = rect.center();
     let r = rect.width().min(rect.height()) * 0.42;
-    let st = Stroke::new(1.5, color);
+    let st = Stroke::new(1.35, color);
 
     match kind {
         IconKind::Overview => {
-            let p1 = Rect::from_min_max(Pos2::new(c.x - r, c.y - r), Pos2::new(c.x - 1.2, c.y - 1.2));
-            let p2 = Rect::from_min_max(Pos2::new(c.x + 1.2, c.y - r), Pos2::new(c.x + r, c.y + 1.2));
-            let p3 = Rect::from_min_max(Pos2::new(c.x - r, c.y + 1.2), Pos2::new(c.x - 1.2, c.y + r));
-            let p4 = Rect::from_min_max(Pos2::new(c.x + 1.2, c.y + 3.2), Pos2::new(c.x + r, c.y + r));
+            let gap = 1.4;
+            let p1 = Rect::from_min_max(Pos2::new(c.x - r, c.y - r), Pos2::new(c.x - gap, c.y - gap));
+            let p2 = Rect::from_min_max(Pos2::new(c.x + gap, c.y - r), Pos2::new(c.x + r, c.y - gap));
+            let p3 = Rect::from_min_max(Pos2::new(c.x - r, c.y + gap), Pos2::new(c.x - gap, c.y + r));
+            let p4 = Rect::from_min_max(Pos2::new(c.x + gap, c.y + gap), Pos2::new(c.x + r, c.y + r));
             for p in [p1, p2, p3, p4] {
-                painter.rect_stroke(p, CornerRadius::same(2), st, egui::StrokeKind::Inside);
+                painter.rect_stroke(p, CornerRadius::same(1), st, egui::StrokeKind::Inside);
             }
         }
         IconKind::Thermal => {
-            painter.circle_stroke(Pos2::new(c.x, c.y + r * 0.52), r * 0.42, st);
-            painter.line_segment([Pos2::new(c.x - 2.0, c.y + r * 0.18), Pos2::new(c.x - 2.0, c.y - r * 0.8)], st);
-            painter.line_segment([Pos2::new(c.x + 2.0, c.y + r * 0.18), Pos2::new(c.x + 2.0, c.y - r * 0.8)], st);
-            painter.line_segment([Pos2::new(c.x - 2.0, c.y - r * 0.8), Pos2::new(c.x + 2.0, c.y - r * 0.8)], st);
+            painter.circle_stroke(Pos2::new(c.x, c.y + r * 0.52), r * 0.40, st);
+            painter.line_segment(
+                [Pos2::new(c.x - 1.9, c.y + r * 0.16), Pos2::new(c.x - 1.9, c.y - r * 0.82)],
+                st,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + 1.9, c.y + r * 0.16), Pos2::new(c.x + 1.9, c.y - r * 0.82)],
+                st,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - 1.9, c.y - r * 0.82), Pos2::new(c.x + 1.9, c.y - r * 0.82)],
+                st,
+            );
         }
         IconKind::Lighting => {
-            let kb = Rect::from_center_size(c, Vec2::new(r * 2.1, r * 1.35));
-            painter.rect_stroke(kb, CornerRadius::same(3), st, egui::StrokeKind::Inside);
+            let kb = Rect::from_center_size(c, Vec2::new(r * 2.1, r * 1.32));
+            painter.rect_stroke(kb, CornerRadius::same(1), st, egui::StrokeKind::Inside);
             for i in -1..=1 {
                 let x = c.x + i as f32 * r * 0.55;
                 painter.line_segment([Pos2::new(x - 1.0, c.y - 1.8), Pos2::new(x + 1.0, c.y - 1.8)], st);
             }
-            painter.line_segment([Pos2::new(c.x - r * 0.55, c.y + 2.2), Pos2::new(c.x + r * 0.55, c.y + 2.2)], st);
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.55, c.y + 2.2), Pos2::new(c.x + r * 0.55, c.y + 2.2)],
+                st,
+            );
         }
         IconKind::Power => {
-            let body = Rect::from_center_size(Pos2::new(c.x - 1.0, c.y), Vec2::new(r * 1.85, r * 1.1));
-            painter.rect_stroke(body, CornerRadius::same(2), st, egui::StrokeKind::Inside);
+            let body = Rect::from_center_size(Pos2::new(c.x - 1.0, c.y), Vec2::new(r * 1.85, r * 1.08));
+            painter.rect_stroke(body, CornerRadius::same(1), st, egui::StrokeKind::Inside);
             painter.line_segment(
-                [Pos2::new(body.max.x + 2.2, c.y - 2.5), Pos2::new(body.max.x + 2.2, c.y + 2.5)],
-                Stroke::new(2.0, color),
+                [Pos2::new(body.max.x + 2.0, c.y - 2.4), Pos2::new(body.max.x + 2.0, c.y + 2.4)],
+                Stroke::new(1.8, color),
             );
-            painter.line_segment([Pos2::new(c.x - 2.0, c.y - 2.0), Pos2::new(c.x - 2.0, c.y + 2.0)], st);
+            painter.line_segment([Pos2::new(c.x - 2.0, c.y - 1.8), Pos2::new(c.x - 2.0, c.y + 1.8)], st);
         }
         IconKind::Hardware => {
-            let chip = Rect::from_center_size(c, Vec2::new(r * 1.25, r * 1.25));
-            painter.rect_stroke(chip, CornerRadius::same(2), st, egui::StrokeKind::Inside);
+            let chip = Rect::from_center_size(c, Vec2::new(r * 1.24, r * 1.24));
+            painter.rect_stroke(chip, CornerRadius::same(1), st, egui::StrokeKind::Inside);
             for d in [-0.35f32, 0.35] {
                 let o = r * d;
                 painter.line_segment([Pos2::new(c.x + o, chip.min.y), Pos2::new(c.x + o, chip.min.y - 2.5)], st);
@@ -120,95 +132,163 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, kind: IconKind, color: Co
             }
         }
         IconKind::Minimize => {
-            painter.line_segment([Pos2::new(c.x - r * 0.75, c.y + 1.0), Pos2::new(c.x + r * 0.75, c.y + 1.0)], st);
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.75, c.y + 1.0), Pos2::new(c.x + r * 0.75, c.y + 1.0)],
+                st,
+            );
         }
         IconKind::Maximize => {
             let b = Rect::from_center_size(c, Vec2::splat(r * 1.25));
-            painter.rect_stroke(b, CornerRadius::same(2), st, egui::StrokeKind::Inside);
+            painter.rect_stroke(b, CornerRadius::same(1), st, egui::StrokeKind::Inside);
         }
         IconKind::Close => {
-            painter.line_segment([Pos2::new(c.x - r * 0.62, c.y - r * 0.62), Pos2::new(c.x + r * 0.62, c.y + r * 0.62)], st);
-            painter.line_segment([Pos2::new(c.x + r * 0.62, c.y - r * 0.62), Pos2::new(c.x - r * 0.62, c.y + r * 0.62)], st);
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.62, c.y - r * 0.62), Pos2::new(c.x + r * 0.62, c.y + r * 0.62)],
+                st,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + r * 0.62, c.y - r * 0.62), Pos2::new(c.x - r * 0.62, c.y + r * 0.62)],
+                st,
+            );
         }
     }
 }
 
-/// Smoothly animated tactile pill toggle.
+/// Crisp architectural slide toggle (sharp 2px housing + inverted chalk block thumb).
 pub fn toggle_switch(ui: &mut egui::Ui, value: &mut bool) -> egui::Response {
-    let desired = Vec2::new(38.0, 20.0);
+    let desired = Vec2::new(36.0, 18.0);
     let (rect, mut resp) = ui.allocate_exact_size(desired, Sense::click());
     if resp.clicked() {
         *value = !*value;
         resp.mark_changed();
     }
-    let how_on = ui.ctx().animate_bool_with_time(resp.id, *value, 0.16);
-    let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
+    let how_on = ui.ctx().animate_bool_with_time(resp.id, *value, 0.14);
+    let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.10);
     let bg = lerp_color(BG_INSET, SURFACE_LIGHT, how_on);
     let border = lerp_color(lerp_color(BORDER_PILL, BORDER_STRONG, hov), SURFACE_LIGHT, how_on);
     let knob = lerp_color(TEXT_SECONDARY, TEXT_ON_LIGHT, how_on);
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(10), bg);
-    p.rect_stroke(rect, CornerRadius::same(10), Stroke::new(1.0, border), egui::StrokeKind::Inside);
-    let cx = egui::lerp(rect.min.x + 10.0..=rect.max.x - 10.0, how_on);
-    p.circle_filled(Pos2::new(cx, rect.center().y), 6.4 + hov * 0.4, knob);
+    p.rect_filled(rect, CornerRadius::same(2), bg);
+    p.rect_stroke(
+        rect,
+        CornerRadius::same(2),
+        Stroke::new(1.0, border),
+        egui::StrokeKind::Inside,
+    );
+    let kx = egui::lerp((rect.min.x + 3.0)..=(rect.max.x - 15.0), how_on);
+    let thumb = Rect::from_min_size(Pos2::new(kx, rect.min.y + 3.0), Vec2::new(12.0, 12.0));
+    p.rect_filled(thumb, CornerRadius::same(1), knob);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     resp
 }
 
+/// Compact architectural status tag (`1px` hairline, optional crisp square indicator dot).
 pub fn pill_badge(ui: &mut egui::Ui, text: &str, dot_color: Option<Color32>) {
     egui::Frame::new()
         .fill(BG_INSET)
         .stroke(Stroke::new(1.0, BORDER_PILL))
-        .corner_radius(CornerRadius::same(11))
-        .inner_margin(egui::Margin::symmetric(9, 3))
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(egui::Margin::symmetric(8, 3))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 if let Some(c) = dot_color {
-                    let (r, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 2.8, c);
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
+                    ui.painter().rect_filled(
+                        Rect::from_center_size(r.center(), Vec2::splat(5.0)),
+                        CornerRadius::same(1),
+                        c,
+                    );
                 }
                 ui.label(
-                    egui::RichText::new(text)
-                        .font(theme::mono(10.5))
+                    egui::RichText::new(text.to_ascii_uppercase())
+                        .font(theme::mono(10.0))
                         .color(TEXT_SECONDARY),
                 );
             });
         });
 }
 
-/// Signature chalk-white floating capsule button with animated rotating 4-point star emblem!
+/// High-contrast inverted chalk badge (like Reference 1's `100%` / `53%` / `ACTIVE` pills).
+pub fn inverted_pill(ui: &mut egui::Ui, text: &str) {
+    egui::Frame::new()
+        .fill(SURFACE_LIGHT)
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new(text.to_ascii_uppercase())
+                    .font(theme::mono(10.0))
+                    .color(TEXT_ON_LIGHT),
+            );
+        });
+}
+
+/// Inverted keycap shortcut button inspired by Reference 2 (`^1 OVERVIEW`).
+pub fn keycap_hint(ui: &mut egui::Ui, key: &str, label: &str, active: bool) -> egui::Response {
+    let key_font = theme::mono(10.0);
+    let lbl_font = theme::mono(10.0);
+    let key_w = (key.len() as f32 * 6.5 + 8.0).max(20.0);
+    let lbl_w = label.len() as f32 * 6.4 + 6.0;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(key_w + lbl_w + 4.0, 18.0), Sense::click());
+    let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.10);
+    let p = ui.painter();
+
+    let key_rect = Rect::from_min_size(Pos2::new(rect.min.x, rect.min.y + 1.0), Vec2::new(key_w, 16.0));
+    let key_bg = if active {
+        SURFACE_LIGHT_HOVER
+    } else {
+        lerp_color(BG_ELEVATED, SURFACE_LIGHT, hov)
+    };
+    let key_fg = if active || hov > 0.5 {
+        TEXT_ON_LIGHT
+    } else {
+        TEXT_PRIMARY
+    };
+    p.rect_filled(key_rect, CornerRadius::same(1), key_bg);
+    p.text(key_rect.center(), Align2::CENTER_CENTER, key, key_font, key_fg);
+
+    let lbl_col = if active {
+        TEXT_PRIMARY
+    } else {
+        lerp_color(TEXT_MUTED, TEXT_PRIMARY, hov)
+    };
+    p.text(
+        Pos2::new(key_rect.max.x + 5.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        lbl_font,
+        lbl_col,
+    );
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+/// Primary inverted chalk architectural action button with subtle star marker.
 pub fn star_action_capsule(ui: &mut egui::Ui, label: &str, width: f32) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
-    let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.20);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 29.0), Sense::click());
+    let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.16);
     let bg = lerp_color(SURFACE_LIGHT, SURFACE_LIGHT_HOVER, hov);
     let p = ui.painter();
 
-    // Subtle luminous halo on hover
-    if hov > 0.01 {
-        p.rect_filled(
-            rect.expand(1.5 * hov),
-            CornerRadius::same(17),
-            Color32::from_rgba_unmultiplied(226, 229, 236, (34.0 * hov) as u8),
-        );
-    }
-    p.rect_filled(rect, CornerRadius::same(16), bg);
-    let star_c = Pos2::new(rect.min.x + 16.0, rect.center().y);
-    p.circle_filled(star_c, 10.5, TEXT_ON_LIGHT);
+    p.rect_filled(rect, CornerRadius::same(2), bg);
+    let star_c = Pos2::new(rect.min.x + 14.0, rect.center().y);
     paint_star_emblem_rot(
         p,
         star_c,
-        5.8 + hov * 0.6,
+        5.0 + hov * 0.5,
         hov * std::f32::consts::FRAC_PI_4,
-        SURFACE_LIGHT_HOVER,
+        TEXT_ON_LIGHT,
     );
     p.text(
-        Pos2::new(rect.min.x + 34.0, rect.center().y),
+        Pos2::new(rect.min.x + 26.0, rect.center().y),
         Align2::LEFT_CENTER,
-        label,
-        theme::sans(12.0),
+        label.to_ascii_uppercase(),
+        theme::mono(11.5),
         TEXT_ON_LIGHT,
     );
     if resp.hovered() {
@@ -224,14 +304,14 @@ pub fn hairline_slider_f32(
     width: f32,
     accent: Color32,
 ) -> egui::Response {
-    let desired = Vec2::new(width, 20.0);
+    let desired = Vec2::new(width, 18.0);
     let (rect, mut resp) = ui.allocate_exact_size(desired, Sense::click_and_drag());
     let min = *range.start();
     let max = *range.end();
     if (resp.clicked() || resp.dragged()) && (max - min).abs() > 1e-6 {
         if let Some(pos) = resp.interact_pointer_pos() {
             let t =
-                ((pos.x - (rect.min.x + 7.0)) / (rect.width() - 14.0).max(1.0)).clamp(0.0, 1.0);
+                ((pos.x - (rect.min.x + 6.0)) / (rect.width() - 12.0).max(1.0)).clamp(0.0, 1.0);
             *value = min + t * (max - min);
             resp.mark_changed();
         }
@@ -239,15 +319,15 @@ pub fn hairline_slider_f32(
     let hot = ui.ctx().animate_bool_with_time(
         resp.id.with("sl"),
         resp.hovered() || resp.dragged(),
-        0.14,
+        0.12,
     );
     let t = ((*value - min) / (max - min).max(1e-6)).clamp(0.0, 1.0);
     let p = ui.painter();
     let track = Rect::from_min_max(
-        Pos2::new(rect.min.x + 7.0, rect.center().y - 2.3),
-        Pos2::new(rect.max.x - 7.0, rect.center().y + 2.3),
+        Pos2::new(rect.min.x + 6.0, rect.center().y - 2.0),
+        Pos2::new(rect.max.x - 6.0, rect.center().y + 2.0),
     );
-    p.rect_filled(track, CornerRadius::same(3), BG_INSET);
+    p.rect_filled(track, CornerRadius::same(1), BG_CELL_OFF);
     let fill = Rect::from_min_max(
         track.min,
         Pos2::new(egui::lerp(track.x_range(), t), track.max.y),
@@ -257,26 +337,27 @@ pub fn hairline_slider_f32(
     } else {
         accent
     };
-    p.rect_filled(fill, CornerRadius::same(3), fill_col);
+    p.rect_filled(fill, CornerRadius::same(1), fill_col);
+
     let kx = fill.max.x;
-    let kc = Pos2::new(kx, rect.center().y);
-    if hot > 0.01 {
-        p.circle_filled(
-            kc,
-            9.5 * hot,
-            Color32::from_rgba_unmultiplied(fill_col.r(), fill_col.g(), fill_col.b(), (42.0 * hot) as u8),
-        );
-    }
-    let rad = 5.0 + hot * 1.4;
-    p.circle_filled(kc, rad, SURFACE_LIGHT_HOVER);
-    p.circle_stroke(kc, rad, Stroke::new(1.2, BG_INSET));
+    let thumb = Rect::from_center_size(
+        Pos2::new(kx, rect.center().y),
+        Vec2::new(7.0 + hot * 1.5, 12.0 + hot * 1.5),
+    );
+    p.rect_filled(thumb, CornerRadius::same(1), SURFACE_LIGHT_HOVER);
+    p.rect_stroke(
+        thumb,
+        CornerRadius::same(1),
+        Stroke::new(1.0, BG_INSET),
+        egui::StrokeKind::Inside,
+    );
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
     resp
 }
 
-/// Smoothly animated outlined matte capsules with crisp chalk-platinum active fill.
+/// Crisp architectural segmented control (sharp 2px tabs, inverted chalk active fill).
 pub fn segmented_bar<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     options: &[(T, &str, Option<Color32>)],
@@ -284,19 +365,20 @@ pub fn segmented_bar<T: Copy + PartialEq>(
 ) -> Option<T> {
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
+        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
         for &(val, label, dot) in options {
             let active = val == current;
-            let font = theme::sans(11.8);
+            let font = theme::mono(11.5);
+            let upper = label.to_ascii_uppercase();
             let galley = ui
                 .painter()
-                .layout_no_wrap(label.to_string(), font.clone(), TEXT_PRIMARY);
-            let pad_l = if dot.is_some() { 20.0 } else { 13.0 };
-            let btn_w = (galley.size().x + pad_l + 13.0).max(48.0);
-            let (rect, resp) = ui.allocate_exact_size(Vec2::new(btn_w, 27.0), Sense::click());
+                .layout_no_wrap(upper.clone(), font.clone(), TEXT_PRIMARY);
+            let pad_l = if dot.is_some() { 18.0 } else { 10.0 };
+            let btn_w = (galley.size().x + pad_l + 10.0).max(40.0);
+            let (rect, resp) = ui.allocate_exact_size(Vec2::new(btn_w, 25.0), Sense::click());
 
-            let act_t = ui.ctx().animate_bool_with_time(resp.id.with("a"), active, 0.16);
-            let hov_t = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
+            let act_t = ui.ctx().animate_bool_with_time(resp.id.with("a"), active, 0.14);
+            let hov_t = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.10);
 
             let idle_bg = lerp_color(BG_INSET, BG_HOVER, hov_t);
             let act_bg = lerp_color(SURFACE_LIGHT, SURFACE_LIGHT_HOVER, hov_t);
@@ -306,29 +388,39 @@ pub fn segmented_bar<T: Copy + PartialEq>(
                 SURFACE_LIGHT,
                 act_t,
             );
-            let text_col = lerp_color(lerp_color(TEXT_SECONDARY, TEXT_PRIMARY, hov_t), TEXT_ON_LIGHT, act_t);
+            let text_col =
+                lerp_color(lerp_color(TEXT_SECONDARY, TEXT_PRIMARY, hov_t), TEXT_ON_LIGHT, act_t);
 
             let p = ui.painter();
-            p.rect_filled(rect, CornerRadius::same(13), bg);
-            p.rect_stroke(rect, CornerRadius::same(13), Stroke::new(1.0, border), egui::StrokeKind::Inside);
+            p.rect_filled(rect, CornerRadius::same(2), bg);
+            p.rect_stroke(
+                rect,
+                CornerRadius::same(2),
+                Stroke::new(1.0, border),
+                egui::StrokeKind::Inside,
+            );
 
             if let Some(dc) = dot {
-                let dpos = Pos2::new(rect.min.x + 11.0, rect.center().y);
+                let dpos = Pos2::new(rect.min.x + 9.0, rect.center().y);
                 let dot_draw = if active && dc == SURFACE_LIGHT {
                     TEXT_ON_LIGHT
                 } else {
                     dc
                 };
-                p.circle_filled(dpos, 3.0, dot_draw);
+                p.rect_filled(
+                    Rect::from_center_size(dpos, Vec2::splat(5.0)),
+                    CornerRadius::same(1),
+                    dot_draw,
+                );
                 p.text(
-                    Pos2::new(rect.min.x + 19.5, rect.center().y),
+                    Pos2::new(rect.min.x + 17.0, rect.center().y),
                     Align2::LEFT_CENTER,
-                    label,
+                    &upper,
                     font,
                     text_col,
                 );
             } else {
-                p.text(rect.center(), Align2::CENTER_CENTER, label, font, text_col);
+                p.text(rect.center(), Align2::CENTER_CENTER, &upper, font, text_col);
             }
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -341,7 +433,7 @@ pub fn segmented_bar<T: Copy + PartialEq>(
     picked
 }
 
-/// Multi-row sculpted animated capsule grid (e.g. 12 lighting effects in 2×6).
+/// Multi-row sharp architectural button grid (e.g. 12 lighting effects in 2×6).
 pub fn pill_grid<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     options: &[(T, &str, &str)],
@@ -351,25 +443,26 @@ pub fn pill_grid<T: Copy + PartialEq>(
     let cols = cols.max(1);
     let mut picked = None;
     let avail = ui.available_width().max(240.0);
-    let gap = 6.0;
+    let gap = 5.0;
     let pill_w = ((avail - (cols.saturating_sub(1) as f32) * gap) / cols as f32)
         .floor()
         .max(48.0);
 
     ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.spacing_mut().item_spacing.y = 5.0;
         for row in options.chunks(cols) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for &(val, label, tooltip) in row {
                     let active = val == current;
                     let (rect, mut resp) =
-                        ui.allocate_exact_size(Vec2::new(pill_w, 29.0), Sense::click());
+                        ui.allocate_exact_size(Vec2::new(pill_w, 27.0), Sense::click());
                     if !tooltip.is_empty() {
                         resp = resp.on_hover_text(tooltip);
                     }
-                    let act_t = ui.ctx().animate_bool_with_time(resp.id.with("a"), active, 0.16);
-                    let hov_t = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
+                    let act_t = ui.ctx().animate_bool_with_time(resp.id.with("a"), active, 0.14);
+                    let hov_t =
+                        ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.10);
 
                     let idle_bg = lerp_color(BG_INSET, BG_HOVER, hov_t);
                     let act_bg = lerp_color(SURFACE_LIGHT, SURFACE_LIGHT_HOVER, hov_t);
@@ -379,24 +472,28 @@ pub fn pill_grid<T: Copy + PartialEq>(
                         SURFACE_LIGHT,
                         act_t,
                     );
-                    let text_col =
-                        lerp_color(lerp_color(TEXT_SECONDARY, TEXT_PRIMARY, hov_t), TEXT_ON_LIGHT, act_t);
+                    let text_col = lerp_color(
+                        lerp_color(TEXT_SECONDARY, TEXT_PRIMARY, hov_t),
+                        TEXT_ON_LIGHT,
+                        act_t,
+                    );
 
                     let p = ui.painter();
-                    p.rect_filled(rect, CornerRadius::same(14), bg);
+                    p.rect_filled(rect, CornerRadius::same(2), bg);
                     p.rect_stroke(
                         rect,
-                        CornerRadius::same(14),
+                        CornerRadius::same(2),
                         Stroke::new(1.0, border),
                         egui::StrokeKind::Inside,
                     );
 
-                    let mut font = theme::sans(11.8);
-                    let galley = p.layout_no_wrap(label.to_string(), font.clone(), TEXT_PRIMARY);
-                    if galley.size().x > pill_w - 12.0 {
-                        font = theme::sans(10.5);
+                    let upper = label.to_ascii_uppercase();
+                    let mut font = theme::mono(11.5);
+                    let galley = p.layout_no_wrap(upper.clone(), font.clone(), TEXT_PRIMARY);
+                    if galley.size().x > pill_w - 10.0 {
+                        font = theme::mono(10.0);
                     }
-                    p.text(rect.center(), Align2::CENTER_CENTER, label, font, text_col);
+                    p.text(rect.center(), Align2::CENTER_CENTER, &upper, font, text_col);
                     if resp.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
@@ -410,333 +507,60 @@ pub fn pill_grid<T: Copy + PartialEq>(
     picked
 }
 
-/// Data item for the signature right-column **Animated Stacked Card Deck**.
-pub struct DeckItem<'a, T: Copy> {
-    pub value: T,
-    pub title: &'a str,
-    pub subtitle: &'a str,
-    pub badge: &'a str,
-    pub accent: Color32,
-}
-
-/// Renders the vertical stacked selector deck with smooth height transitions on selection.
-pub fn stacked_deck<T: Copy + PartialEq>(
+/// Segmented horizontal pill-bar row inspired by Reference 1's "Traffic sources" list.
+/// Zero allocations; adapts cleanly to any column width.
+pub fn segmented_meter_row(
     ui: &mut egui::Ui,
-    id_salt: &str,
-    items: &[DeckItem<'_, T>],
-    current: T,
-) -> Option<T> {
-    if items.is_empty() {
-        return None;
-    }
-    let mut picked = None;
-    let width = ui.available_width().max(200.0);
-    let n = items.len();
-    let active_idx = items.iter().position(|it| it.value == current);
+    label: &str,
+    value_text: &str,
+    fraction_01: f32,
+    segments: usize,
+    active_color: Color32,
+) {
+    let segs = segments.clamp(8, 40);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(label)
+                    .font(theme::mono(11.5))
+                    .color(TEXT_PRIMARY),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(value_text)
+                        .font(theme::mono(11.5))
+                        .color(TEXT_SECONDARY),
+                );
+            });
+        });
 
-    let inactive_h = if n >= 5 { 46.0 } else if n == 4 { 52.0 } else { 58.0 };
-    let active_h = if n >= 5 { 74.0 } else if n == 4 { 82.0 } else { 90.0 };
-    let overlap_inactive = if n >= 5 { 6.0 } else { 8.0 };
+        let avail_w = ui.available_width().max(80.0);
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail_w, 6.0), Sense::hover());
+        let anim_f = ui.ctx().animate_value_with_time(
+            resp.id.with(label),
+            fraction_01.clamp(0.0, 1.0),
+            0.22,
+        );
+        let p = ui.painter();
+        let gap = 2.5;
+        let seg_w = ((rect.width() - gap * (segs.saturating_sub(1) as f32)) / segs as f32).max(2.0);
+        let lit = (anim_f * segs as f32).round() as usize;
 
-    // Smoothly animate each card's active factor `0.0..=1.0` so switching glides fluidly!
-    let base_id = ui.scope_id().with(id_salt);
-    let mut act_ts = Vec::with_capacity(n);
-    for i in 0..n {
-        let is_act = Some(i) == active_idx;
-        let t = ui.ctx().animate_bool_with_time(base_id.with(("act", i)), is_act, 0.20);
-        act_ts.push(t);
-    }
-
-    // Compute vertical geometry so the expanded active card keeps a 6px gap below it.
-    let mut rects: Vec<Rect> = Vec::with_capacity(n);
-    let mut cursor_y = 0.0f32;
-    for &t in &act_ts {
-        let h = egui::lerp(inactive_h..=active_h, t);
-        rects.push(Rect::from_min_size(Pos2::new(0.0, cursor_y), Vec2::new(width, h)));
-        let step_delta = egui::lerp((h - overlap_inactive)..=(h + 6.0), t);
-        cursor_y += step_delta;
-    }
-    let total_h = rects.last().map(|r| r.max.y).unwrap_or(100.0);
-
-    let (outer, _) = ui.allocate_exact_size(Vec2::new(width, total_h), Sense::hover());
-    let origin = outer.min;
-
-    let pointer_pos = ui.input(|i| i.pointer.hover_pos());
-    let clicked = ui.input(|i| i.pointer.primary_clicked());
-
-    // Draw inactive cards back-to-front top-to-bottom, and active card on top (cleanly above next card!)
-    let mut draw_order: Vec<usize> = (0..n).filter(|&i| Some(i) != active_idx).collect();
-    if let Some(ai) = active_idx {
-        draw_order.push(ai);
-    }
-
-    let hovered_idx = pointer_pos.and_then(|pos| {
-        draw_order
-            .iter()
-            .rev()
-            .copied()
-            .find(|&i| rects[i].translate(origin.to_vec2()).contains(pos))
+        for i in 0..segs {
+            let x0 = rect.min.x + i as f32 * (seg_w + gap);
+            let seg_rect =
+                Rect::from_min_max(Pos2::new(x0, rect.min.y), Pos2::new(x0 + seg_w, rect.max.y));
+            let col = if i < lit { active_color } else { BG_CELL_OFF };
+            p.rect_filled(seg_rect, CornerRadius::same(1), col);
+        }
     });
-
-    let p = ui.painter();
-    for (step_pos, &i) in draw_order.iter().enumerate() {
-        let item = &items[i];
-        let act_t = act_ts[i];
-        let hov_t = ui
-            .ctx()
-            .animate_bool_with_time(base_id.with(("hov", i)), hovered_idx == Some(i), 0.14);
-
-        // Gentle upward hover lift on inactive cards
-        let lift = -2.0 * hov_t * (1.0 - act_t);
-        let r = rects[i].translate(origin.to_vec2() + Vec2::new(0.0, lift));
-
-        // Soft separation halo shadow behind overlapping upper edge
-        if i > 0 || act_t > 0.1 {
-            p.rect_filled(
-                r.expand2(Vec2::new(0.0, 2.0)),
-                CornerRadius::same(19),
-                Color32::from_rgba_unmultiplied(8, 10, 14, 150),
-            );
-        }
-
-        let base_step = match step_pos % 3 {
-            0 => DECK_STEP_0,
-            1 => DECK_STEP_1,
-            _ => DECK_STEP_2,
-        };
-        let idle_fill = lerp_color(base_step, BG_HOVER, hov_t * 0.7);
-        let act_fill = lerp_color(SURFACE_LIGHT, SURFACE_LIGHT_HOVER, hov_t * 0.6);
-        let fill = lerp_color(idle_fill, act_fill, act_t);
-        let border = lerp_color(
-            lerp_color(BORDER_HAIRLINE, BORDER_STRONG, hov_t),
-            Color32::from_rgb(0xF5, 0xF7, 0xFC),
-            act_t,
-        );
-
-        p.rect_filled(r, CornerRadius::same(17), fill);
-        p.rect_stroke(
-            r,
-            CornerRadius::same(17),
-            Stroke::new(1.0, border),
-            egui::StrokeKind::Inside,
-        );
-
-        // Signature vertical tactile pill grip on left edge
-        let grip_h = egui::lerp(18.0..=28.0, act_t);
-        let grip_y = egui::lerp((r.min.y + 19.0)..=r.center().y, act_t);
-        let grip = Rect::from_center_size(Pos2::new(r.min.x + 15.0, grip_y), Vec2::new(8.5, grip_h));
-        let grip_fill = lerp_color(
-            Color32::from_rgba_unmultiplied(255, 255, 255, 16),
-            Color32::from_rgba_unmultiplied(item.accent.r(), item.accent.g(), item.accent.b(), 44),
-            act_t,
-        );
-        let grip_stroke = lerp_color(BORDER_STRONG, item.accent, act_t.max(hov_t * 0.5));
-        p.rect_filled(grip, CornerRadius::same(4), grip_fill);
-        p.rect_stroke(
-            grip,
-            CornerRadius::same(4),
-            Stroke::new(1.2, grip_stroke),
-            egui::StrokeKind::Inside,
-        );
-
-        let text_x = r.min.x + 30.0;
-        let title_col = lerp_color(TEXT_PRIMARY, TEXT_ON_LIGHT, act_t);
-        let sub_col = lerp_color(TEXT_SECONDARY, TEXT_ON_LIGHT_MUTED, act_t);
-        let title_size = egui::lerp(12.2..=14.5, act_t);
-        let title_y = egui::lerp((r.min.y + 19.0)..=(r.center().y - 10.0), act_t);
-
-        p.text(
-            Pos2::new(text_x, title_y),
-            Align2::LEFT_CENTER,
-            item.title,
-            theme::sans(title_size),
-            title_col,
-        );
-
-        // Smoothly reveal subtitle as card expands (always readable, zero overlap!)
-        if !item.subtitle.is_empty() && act_t > 0.35 {
-            let alpha = (((act_t - 0.35) / 0.65).clamp(0.0, 1.0) * 255.0) as u8;
-            p.text(
-                Pos2::new(text_x, r.center().y + 10.0),
-                Align2::LEFT_CENTER,
-                item.subtitle,
-                theme::sans(11.0),
-                Color32::from_rgba_unmultiplied(sub_col.r(), sub_col.g(), sub_col.b(), alpha),
-            );
-        }
-
-        // Right-aligned live badge + semantic dot on active card
-        if !item.badge.is_empty() {
-            let badge_y = egui::lerp((r.min.y + 19.0)..=(r.min.y + 18.0), act_t);
-            if act_t > 0.3 {
-                p.circle_filled(Pos2::new(r.max.x - 15.0, badge_y), 4.0 * act_t, item.accent);
-                p.text(
-                    Pos2::new(r.max.x - 25.0, badge_y),
-                    Align2::RIGHT_CENTER,
-                    item.badge,
-                    theme::mono(10.0),
-                    sub_col,
-                );
-            } else {
-                p.text(
-                    Pos2::new(r.max.x - 14.0, badge_y),
-                    Align2::RIGHT_CENTER,
-                    item.badge,
-                    theme::mono(10.0),
-                    sub_col,
-                );
-            }
-        }
-    }
-
-    if hovered_idx.is_some() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    if clicked {
-        if let Some(hi) = hovered_idx {
-            if Some(hi) != active_idx {
-                picked = Some(items[hi].value);
-            }
-        }
-    }
-
-    picked
 }
 
-/// Interactive **Bottom-Right Layered Fan-Card** with smooth hover fan-out animation & ambient glow!
-pub fn fanned_swatch_card(
-    ui: &mut egui::Ui,
-    pill_label: &str,
-    caption: &str,
-    swatches: [Color32; 3],
-    height: f32,
-) -> egui::Response {
-    let width = ui.available_width().max(200.0);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
-    let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.22);
-    let p = ui.painter();
-
-    let bg = lerp_color(BG_CARD, BG_CARD_ALT, hov);
-    p.rect_filled(rect, CornerRadius::same(20), bg);
-
-    // Subtle ambient color glow blooming behind the fanned cards
-    let clipped = p.with_clip_rect(rect.shrink(1.0));
-    let glow_c = swatches[1];
-    clipped.circle_filled(
-        Pos2::new(rect.max.x - 42.0, rect.max.y - 24.0),
-        rect.width() * (0.42 + 0.08 * hov),
-        Color32::from_rgba_unmultiplied(glow_c.r(), glow_c.g(), glow_c.b(), (24.0 + 26.0 * hov) as u8),
-    );
-
-    // Three angled cards fan wider & lift gently on hover!
-    let pivot = Pos2::new(rect.max.x + 8.0, rect.max.y + 18.0);
-    let card_w = rect.width() * 0.56;
-    let card_h = rect.height() * 0.85;
-    let angles_deg = [
-        -34.0 - 5.5 * hov,
-        -20.0 - 2.0 * hov,
-        -7.0 + 2.5 * hov,
-    ];
-    let offsets = [
-        Vec2::new(-58.0 - 6.0 * hov, -8.0 - 5.0 * hov),
-        Vec2::new(-32.0 - 2.0 * hov, -4.0 - 6.0 * hov),
-        Vec2::new(-8.0 + 1.0 * hov, 2.0 - 4.0 * hov),
-    ];
-
-    for i in 0..3 {
-        let ang = angles_deg[i].to_radians();
-        let center = pivot + offsets[i] - Vec2::new(card_w * 0.42, card_h * 0.48);
-        let poly = rotated_rounded_quad(center, card_w, card_h, ang, 13.0);
-        let shade = match i {
-            0 => lerp_color(DECK_STEP_0, swatches[0], 0.52),
-            1 => lerp_color(DECK_STEP_2, swatches[1], 0.62),
-            _ => lerp_color(SURFACE_LIGHT, swatches[2], 0.45),
-        };
-        clipped.add(Shape::convex_polygon(
-            poly,
-            shade,
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(12, 14, 19, 120)),
-        ));
-    }
-
-    p.rect_stroke(
-        rect,
-        CornerRadius::same(20),
-        Stroke::new(1.0, lerp_color(BORDER_HAIRLINE, BORDER_STRONG, hov)),
-        egui::StrokeKind::Inside,
-    );
-
-    // Top-left chalk-white pill header
-    let font = theme::sans(11.0);
-    let galley = p.layout_no_wrap(pill_label.to_string(), font.clone(), TEXT_ON_LIGHT);
-    let pill_r = Rect::from_min_size(
-        Pos2::new(rect.min.x + 14.0, rect.min.y + 14.0),
-        Vec2::new((galley.size().x + 20.0).min(rect.width() - 62.0), 22.0),
-    );
-    p.rect_filled(pill_r, CornerRadius::same(11), SURFACE_LIGHT);
-    p.text(pill_r.center(), Align2::CENTER_CENTER, pill_label, font, TEXT_ON_LIGHT);
-
-    // Top-right circular action button morphing to chalk-white on hover!
-    let orb_c = Pos2::new(rect.max.x - 24.0, rect.min.y + 25.0);
-    p.circle_filled(orb_c, 13.0, lerp_color(BG_INSET, SURFACE_LIGHT, hov));
-    p.circle_stroke(orb_c, 13.0, Stroke::new(1.0, lerp_color(BORDER_PILL, SURFACE_LIGHT, hov)));
-    p.text(
-        orb_c,
-        Align2::CENTER_CENTER,
-        "↗",
-        theme::sans(11.5),
-        lerp_color(TEXT_PRIMARY, TEXT_ON_LIGHT, hov),
-    );
-
-    if !caption.is_empty() {
-        p.text(
-            Pos2::new(rect.min.x + 16.0, rect.min.y + 47.0),
-            Align2::LEFT_CENTER,
-            caption,
-            theme::mono(10.2),
-            TEXT_SECONDARY,
-        );
-    }
-
-    if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp
-}
-
-fn rotated_rounded_quad(center: Pos2, w: f32, h: f32, angle_rad: f32, r: f32) -> Vec<Pos2> {
-    let hw = w * 0.5;
-    let hh = h * 0.5;
-    let r = r.min(hw * 0.45).min(hh * 0.45);
-    let corners = [
-        (hw - r, -hh + r, -std::f32::consts::FRAC_PI_2, 0.0),
-        (hw - r, hh - r, 0.0, std::f32::consts::FRAC_PI_2),
-        (-hw + r, hh - r, std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
-        (
-            -hw + r,
-            -hh + r,
-            std::f32::consts::PI,
-            std::f32::consts::PI + std::f32::consts::FRAC_PI_2,
-        ),
-    ];
-    let (sa, ca) = angle_rad.sin_cos();
-    let mut pts = Vec::with_capacity(20);
-    for (cx, cy, a0, a1) in corners {
-        for s in 0..=3 {
-            let a = a0 + (a1 - a0) * (s as f32 / 3.0);
-            let lx = cx + r * a.cos();
-            let ly = cy + r * a.sin();
-            pts.push(Pos2::new(
-                center.x + lx * ca - ly * sa,
-                center.y + lx * sa + ly * ca,
-            ));
-        }
-    }
-    pts
-}
-
-/// Smoothly animated radial arc telemetry dial.
-pub fn radial_dial(
+/// Hatched architectural radial gauge inspired by Reference 1's monochrome hatched pie chart.
+/// Draws an ultra-crisp outer dial with diagonal architectural hatch strokes inside the active
+/// progress arc + a clean center dot-matrix readout.
+pub fn hatched_radial_dial(
     ui: &mut egui::Ui,
     label: &str,
     value_text: &str,
@@ -744,62 +568,89 @@ pub fn radial_dial(
     progress_01: Option<f32>,
     accent: Color32,
 ) {
-    let total_w = ui.available_width().max(118.0);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(total_w, 124.0), Sense::hover());
+    let total_w = ui.available_width().max(136.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(total_w, 152.0), Sense::hover());
     let target_f = progress_01.unwrap_or(0.0).clamp(0.0, 1.0);
     let anim_f = ui
         .ctx()
-        .animate_value_with_time(resp.id.with(label), target_f, 0.28);
+        .animate_value_with_time(resp.id.with(label), target_f, 0.24);
     let p = ui.painter();
 
-    p.rect_filled(rect, CornerRadius::same(16), BG_INSET);
+    p.rect_filled(rect, CornerRadius::same(2), BG_INSET);
     p.rect_stroke(
         rect,
-        CornerRadius::same(16),
+        CornerRadius::same(2),
         Stroke::new(1.0, BORDER_HAIRLINE),
         egui::StrokeKind::Inside,
     );
 
-    let center = Pos2::new(rect.center().x, rect.min.y + 62.0);
-    let radius = 38.0;
-    let start_ang = 148.0_f32.to_radians();
-    let sweep_ang = 244.0_f32.to_radians();
+    let center = Pos2::new(rect.center().x, rect.min.y + 78.0);
+    let outer_r = 46.0;
+    let inner_r = 32.0;
 
-    paint_arc(p, center, radius, start_ang, sweep_ang, 28, Stroke::new(5.5, BG_ELEVATED));
-    if progress_01.is_some() && anim_f > 0.008 {
-        let act = sweep_ang * anim_f;
-        paint_arc(
-            p,
-            center,
-            radius,
-            start_ang,
-            act,
-            28,
-            Stroke::new(10.0, Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 30)),
-        );
-        paint_arc(p, center, radius, start_ang, act, 28, Stroke::new(5.5, accent));
-        let ea = start_ang + act;
-        p.circle_filled(
-            Pos2::new(center.x + radius * ea.cos(), center.y + radius * ea.sin()),
-            3.4,
-            SURFACE_LIGHT_HOVER,
+    // Subtle concentric hairline rings
+    p.circle_stroke(center, outer_r, Stroke::new(1.0, BORDER_PILL));
+    p.circle_stroke(center, inner_r, Stroke::new(1.0, BORDER_HAIRLINE));
+
+    // Radial tick marks around perimeter (24 fine architectural graduations)
+    let start_ang = -std::f32::consts::FRAC_PI_2;
+    let total_ticks = 36usize;
+    let lit_ticks = (anim_f * total_ticks as f32).round() as usize;
+    for i in 0..total_ticks {
+        let a = start_ang + std::f32::consts::TAU * (i as f32 / total_ticks as f32);
+        let (sa, ca) = a.sin_cos();
+        let is_lit = progress_01.is_some() && i < lit_ticks;
+        let r0 = if is_lit { inner_r + 2.5 } else { inner_r + 5.0 };
+        let r1 = outer_r - 2.0;
+        let col = if is_lit { accent } else { BG_CELL_OFF };
+        let sw = if is_lit { 2.0 } else { 1.1 };
+        p.line_segment(
+            [
+                Pos2::new(center.x + r0 * ca, center.y + r0 * sa),
+                Pos2::new(center.x + r1 * ca, center.y + r1 * sa),
+            ],
+            Stroke::new(sw, col),
         );
     }
 
+    // Fine diagonal hatch lines inside the inner circle for architectural texture (Reference 1 nod)
+    let hatch_col = Color32::from_rgb(0x16, 0x18, 0x20);
+    let r_hatch = inner_r - 3.0;
+    let mut off = -r_hatch * 1.4;
+    while off <= r_hatch * 1.4 {
+        // Line y = -x + off clipped to circle x^2 + y^2 = r_hatch^2
+        let disc = 2.0 * r_hatch * r_hatch - off * off;
+        if disc > 0.0 {
+            let root = disc.sqrt();
+            let x1 = (off - root) * 0.5;
+            let y1 = off - x1;
+            let x2 = (off + root) * 0.5;
+            let y2 = off - x2;
+            p.line_segment(
+                [Pos2::new(center.x + x1, center.y + y1), Pos2::new(center.x + x2, center.y + y2)],
+                Stroke::new(1.0, hatch_col),
+            );
+        }
+        off += 5.5;
+    }
+
+    // Solid dark disc backing the center text so numbers stay ultra-legible
+    p.circle_filled(center, 22.0, BG_INSET);
+
     p.text(
-        Pos2::new(rect.center().x, rect.min.y + 14.0),
-        Align2::CENTER_CENTER,
+        Pos2::new(rect.min.x + 10.0, rect.min.y + 13.0),
+        Align2::LEFT_CENTER,
         label.to_ascii_uppercase(),
-        theme::sans(9.5),
+        theme::mono(10.0),
         TEXT_MUTED,
     );
-    let val_font = if value_text.len() > 6 {
-        theme::mono(14.0)
+    let val_font = if value_text.len() > 5 {
+        theme::mono(13.0)
     } else {
-        theme::mono(18.5)
+        theme::display(21.0)
     };
     p.text(
-        Pos2::new(center.x, center.y - 2.0),
+        Pos2::new(center.x, center.y),
         Align2::CENTER_CENTER,
         value_text,
         val_font,
@@ -807,7 +658,7 @@ pub fn radial_dial(
     );
     if !sub_text.is_empty() {
         p.text(
-            Pos2::new(center.x, rect.max.y - 16.0),
+            Pos2::new(center.x, rect.max.y - 12.0),
             Align2::CENTER_CENTER,
             sub_text,
             theme::mono(10.0),
@@ -816,24 +667,101 @@ pub fn radial_dial(
     }
 }
 
-fn paint_arc(
-    painter: &egui::Painter,
-    center: Pos2,
-    radius: f32,
-    start_rad: f32,
-    sweep_rad: f32,
-    segments: usize,
-    stroke: Stroke,
+/// Rolling discrete cell intensity heatmap inspired by Reference 1's "Sales by hour" grid.
+/// Maps the latest `rows * cols` samples onto crisp monochrome/accented cells with a `LOW ... HIGH` legend.
+pub fn block_heatmap(
+    ui: &mut egui::Ui,
+    samples: &VecDeque<f32>,
+    min_val: f32,
+    max_val: f32,
+    accent: Color32,
+    rows: usize,
+    cols: usize,
 ) {
-    let segs = segments.max(4);
-    let mut pts = Vec::with_capacity(segs + 1);
-    for i in 0..=segs {
-        let a = start_rad + sweep_rad * (i as f32 / segs as f32);
-        pts.push(Pos2::new(center.x + radius * a.cos(), center.y + radius * a.sin()));
+    let rows = rows.clamp(2, 6);
+    let cols = cols.clamp(8, 24);
+    let total = rows * cols;
+    let avail_w = ui.available_width().max(180.0);
+    let gap = 2.5;
+    let cell_h = 11.0;
+    let grid_h = rows as f32 * cell_h + (rows.saturating_sub(1) as f32) * gap;
+    let legend_h = 16.0;
+    let (outer, _) = ui.allocate_exact_size(Vec2::new(avail_w, grid_h + legend_h + 6.0), Sense::hover());
+    let p = ui.painter();
+
+    let cell_w = ((avail_w - gap * (cols.saturating_sub(1) as f32)) / cols as f32).max(4.0);
+    let span = (max_val - min_val).max(1.0);
+    let n = samples.len();
+
+    for idx in 0..total {
+        let r = idx / cols;
+        let c = idx % cols;
+        let x0 = outer.min.x + c as f32 * (cell_w + gap);
+        let y0 = outer.min.y + r as f32 * (cell_h + gap);
+        let cell = Rect::from_min_size(Pos2::new(x0, y0), Vec2::new(cell_w, cell_h));
+
+        // Right-align the rolling history so newest samples sit at the bottom-right cell.
+        let sample_opt = if idx + n >= total {
+            samples.get(idx + n - total).copied()
+        } else {
+            None
+        };
+
+        let col = if let Some(v) = sample_opt {
+            let t = ((v - min_val) / span).clamp(0.0, 1.0);
+            if t < 0.08 {
+                BG_CELL_OFF
+            } else if t < 0.85 {
+                lerp_color(BG_ELEVATED, Color32::from_rgb(0xA4, 0xAB, 0xBA), t)
+            } else {
+                lerp_color(SURFACE_LIGHT, accent, ((t - 0.85) / 0.15).clamp(0.0, 1.0))
+            }
+        } else {
+            BG_INSET
+        };
+        p.rect_filled(cell, CornerRadius::same(1), col);
+        if sample_opt.is_none() {
+            p.rect_stroke(
+                cell,
+                CornerRadius::same(1),
+                Stroke::new(0.8, BORDER_HAIRLINE),
+                egui::StrokeKind::Inside,
+            );
+        }
     }
-    for pair in pts.windows(2) {
-        painter.line_segment([pair[0], pair[1]], stroke);
+
+    // Minimal `LOWER ░░▒▒▓▓██ HIGHER` legend
+    let ly = outer.min.y + grid_h + 12.0;
+    p.text(
+        Pos2::new(outer.min.x, ly),
+        Align2::LEFT_CENTER,
+        "LOWER",
+        theme::mono(10.0),
+        TEXT_MUTED,
+    );
+    let steps = [
+        BG_CELL_OFF,
+        Color32::from_rgb(0x36, 0x3A, 0x46),
+        Color32::from_rgb(0x6E, 0x74, 0x84),
+        Color32::from_rgb(0xB8, 0xBE, 0xCC),
+        accent,
+    ];
+    let mut sx = outer.min.x + 42.0;
+    for sc in steps {
+        p.rect_filled(
+            Rect::from_center_size(Pos2::new(sx, ly), Vec2::splat(7.0)),
+            CornerRadius::same(1),
+            sc,
+        );
+        sx += 10.0;
     }
+    p.text(
+        Pos2::new(sx + 4.0, ly),
+        Align2::LEFT_CENTER,
+        "HIGHER",
+        theme::mono(10.0),
+        TEXT_MUTED,
+    );
 }
 
 pub fn draw_sparkline(
@@ -848,27 +776,29 @@ pub fn draw_sparkline(
     let (rect, _) = ui.allocate_exact_size(desired, Sense::hover());
     let p = ui.painter();
 
-    p.rect_filled(rect, CornerRadius::same(12), BG_INSET);
+    p.rect_filled(rect, CornerRadius::same(2), BG_INSET);
     p.rect_stroke(
         rect,
-        CornerRadius::same(12),
+        CornerRadius::same(2),
         Stroke::new(1.0, BORDER_HAIRLINE),
         egui::StrokeKind::Inside,
     );
 
+    // Subtle horizontal grid rule at midpoint
+    p.line_segment(
+        [
+            Pos2::new(rect.min.x + 4.0, rect.center().y),
+            Pos2::new(rect.max.x - 4.0, rect.center().y),
+        ],
+        Stroke::new(1.0, Color32::from_rgb(0x14, 0x16, 0x1C)),
+    );
+
     if samples.len() < 2 {
-        p.line_segment(
-            [
-                Pos2::new(rect.min.x + 8.0, rect.center().y),
-                Pos2::new(rect.max.x - 8.0, rect.center().y),
-            ],
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 16)),
-        );
         return;
     }
 
     let span = (max_val - min_val).max(1.0);
-    let pad = 6.0;
+    let pad = 5.0;
     let w = (rect.width() - pad * 2.0).max(1.0);
     let h = (rect.height() - pad * 2.0).max(1.0);
 
@@ -883,7 +813,7 @@ pub fn draw_sparkline(
         .collect();
 
     let mut mesh = egui::Mesh::default();
-    let base_col = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 34);
+    let base_col = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 28);
     for (i, &pt) in pts.iter().enumerate() {
         let bot = Pos2::new(pt.x, rect.max.y - 2.0);
         let idx = mesh.vertices.len() as u32;
@@ -897,14 +827,18 @@ pub fn draw_sparkline(
     p.add(mesh);
 
     for pair in pts.windows(2) {
-        p.line_segment([pair[0], pair[1]], Stroke::new(1.6, accent));
+        p.line_segment([pair[0], pair[1]], Stroke::new(1.5, accent));
     }
     if let Some(&last) = pts.last() {
-        p.circle_filled(last, 2.8, SURFACE_LIGHT_HOVER);
+        p.rect_filled(
+            Rect::from_center_size(last, Vec2::splat(4.5)),
+            CornerRadius::same(1),
+            SURFACE_LIGHT_HOVER,
+        );
     }
 }
 
-/// Visual segmented battery gauge with cap & start threshold markers.
+/// Visual segmented architectural battery bar with Start / Stop threshold markers.
 pub fn battery_cell_bar(
     ui: &mut egui::Ui,
     pct: u8,
@@ -914,29 +848,29 @@ pub fn battery_cell_bar(
     start_marker_pct: Option<u8>,
 ) {
     let avail_w = ui.available_width().max(180.0);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail_w, 30.0), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail_w, 24.0), Sense::hover());
     let frac = ui
         .ctx()
-        .animate_value_with_time(resp.id.with("bat"), (pct.min(100) as f32) / 100.0, 0.25);
+        .animate_value_with_time(resp.id.with("bat"), (pct.min(100) as f32) / 100.0, 0.22);
     let p = ui.painter();
 
     let bar = Rect::from_min_max(
         Pos2::new(rect.min.x, rect.min.y + 3.0),
-        Pos2::new(rect.max.x - 8.0, rect.max.y - 3.0),
+        Pos2::new(rect.max.x - 7.0, rect.max.y - 3.0),
     );
     p.rect_filled(
         Rect::from_min_max(
-            Pos2::new(bar.max.x + 1.5, bar.center().y - 5.0),
-            Pos2::new(rect.max.x, bar.center().y + 5.0),
+            Pos2::new(bar.max.x + 2.0, bar.center().y - 4.0),
+            Pos2::new(rect.max.x, bar.center().y + 4.0),
         ),
-        CornerRadius::same(3),
-        BORDER_STRONG,
+        CornerRadius::same(1),
+        TICK_CORNER,
     );
 
-    p.rect_filled(bar, CornerRadius::same(10), BG_INSET);
+    p.rect_filled(bar, CornerRadius::same(2), BG_INSET);
     p.rect_stroke(
         bar,
-        CornerRadius::same(10),
+        CornerRadius::same(2),
         Stroke::new(1.0, BORDER_PILL),
         egui::StrokeKind::Inside,
     );
@@ -953,32 +887,28 @@ pub fn battery_cell_bar(
         ACCENT_OK
     };
 
-    let inner = bar.shrink(3.5);
-    let fill_w = (inner.width() * frac).max(if pct > 0 { 6.0 } else { 0.0 });
-    if fill_w > 0.0 {
-        let fill_rect = Rect::from_min_size(inner.min, Vec2::new(fill_w, inner.height()));
-        p.rect_filled(fill_rect, CornerRadius::same(7), fill_col);
-    }
-
-    for seg in 1..10 {
-        let x = inner.min.x + inner.width() * (seg as f32 / 10.0);
-        p.line_segment(
-            [Pos2::new(x, inner.min.y), Pos2::new(x, inner.max.y)],
-            Stroke::new(1.2, Color32::from_rgba_unmultiplied(13, 15, 19, 150)),
-        );
+    let inner = bar.shrink(3.0);
+    let segs = 20usize;
+    let gap = 2.0;
+    let seg_w = ((inner.width() - gap * (segs - 1) as f32) / segs as f32).max(2.0);
+    let lit = (frac * segs as f32).round() as usize;
+    for i in 0..segs {
+        let x0 = inner.min.x + i as f32 * (seg_w + gap);
+        let seg = Rect::from_min_max(Pos2::new(x0, inner.min.y), Pos2::new(x0 + seg_w, inner.max.y));
+        p.rect_filled(seg, CornerRadius::same(1), if i < lit { fill_col } else { BG_CELL_OFF });
     }
 
     if let Some(st) = start_marker_pct {
         let sx = inner.min.x + inner.width() * (st.min(100) as f32 / 100.0);
         p.line_segment(
-            [Pos2::new(sx, bar.min.y - 1.0), Pos2::new(sx, bar.max.y + 1.0)],
-            Stroke::new(1.6, ACCENT_QUIET),
+            [Pos2::new(sx, bar.min.y - 2.0), Pos2::new(sx, bar.max.y + 2.0)],
+            Stroke::new(1.5, ACCENT_QUIET),
         );
     }
     if let Some(cap) = cap_marker_pct {
         let cx = inner.min.x + inner.width() * (cap.min(100) as f32 / 100.0);
         p.line_segment(
-            [Pos2::new(cx, bar.min.y - 1.0), Pos2::new(cx, bar.max.y + 1.0)],
+            [Pos2::new(cx, bar.min.y - 2.0), Pos2::new(cx, bar.max.y + 2.0)],
             Stroke::new(2.0, theme::ACCENT_CUSTOM),
         );
     }
@@ -1007,7 +937,7 @@ pub fn setting_row_w(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(title)
-                            .font(theme::sans(12.5))
+                            .font(theme::mono(11.5))
                             .color(TEXT_PRIMARY),
                     )
                     .truncate(),
@@ -1016,8 +946,8 @@ pub fn setting_row_w(
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(desc)
-                                .font(theme::sans(10.8))
-                                .color(TEXT_SECONDARY),
+                                .font(theme::mono(10.0))
+                                .color(TEXT_MUTED),
                         )
                         .wrap(),
                     );
@@ -1036,4 +966,13 @@ pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
         (a.g() as f32 + (b.g() as f32 - a.g() as f32) * k) as u8,
         (a.b() as f32 + (b.b() as f32 - a.b() as f32) * k) as u8,
     )
+}
+
+/// Subtle architectural horizontal rule (`1px` opaque hairline).
+pub fn hairline_divider(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().max(20.0), 1.0), Sense::hover());
+    ui.painter().line_segment(
+        [Pos2::new(r.min.x, r.center().y), Pos2::new(r.max.x, r.center().y)],
+        Stroke::new(1.0, BORDER_HAIRLINE),
+    );
 }

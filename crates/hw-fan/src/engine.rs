@@ -332,6 +332,29 @@ impl FanEngine {
         inner.status.clone()
     }
 
+    /// Keeps `FanEngine` state synchronized when the user switches thermal mode away from Custom
+    /// (via UI, tray, power rules, or `Fn + Q`) without issuing extra WMI calls.
+    pub fn sync_external_thermal_mode(
+        &self,
+        thermal_mode: hw_core::ThermalMode,
+    ) -> Option<FanEngineStatus> {
+        if thermal_mode == hw_core::ThermalMode::Custom {
+            return None;
+        }
+        let mut inner = self.inner.write();
+        if inner.config.mode == FanMode::BiosAuto && !inner.config.is_custom_curve_active {
+            return None;
+        }
+        inner.config.mode = FanMode::BiosAuto;
+        inner.config.is_custom_curve_active = false;
+        inner.status.mode = FanMode::BiosAuto;
+        inner.status.safety_override_active = false;
+        inner.status.safety_reason = None;
+        inner.last_applied_duty_sig = None;
+        let _ = save_fan_config(&inner.config);
+        Some(inner.status.clone())
+    }
+
     /// Evaluates one telemetry sample against the active fan curve, hysteresis, and safety policy.
     /// Callers with an existing telemetry loop can feed snapshots directly instead of spawning a
     /// duplicate WMI polling task.
