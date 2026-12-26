@@ -1,6 +1,6 @@
 ; Kestrel Windows Setup Installer (Inno Setup 6)
 #define MyAppName "Kestrel"
-#define MyAppVersion "0.1.2"
+#define MyAppVersion "0.1.3"
 #define MyAppPublisher "Kunal"
 #define MyAppURL "https://github.com/kunal-has"
 #define MyAppRepoURL "https://github.com/kunal-has/Kestrel"
@@ -46,7 +46,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\Kestrel.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\kestrel.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
