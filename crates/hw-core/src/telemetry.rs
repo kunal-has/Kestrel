@@ -24,6 +24,16 @@ pub struct TelemetrySnapshot {
     pub gpu_sleeping: bool,
     pub cpu_freq_mhz: Option<u32>,
     pub gpu_power_watts: Option<f32>,
+    #[serde(default)]
+    pub gpu_core_clock_mhz: Option<u32>,
+    #[serde(default)]
+    pub gpu_mem_clock_mhz: Option<u32>,
+    #[serde(default)]
+    pub gpu_util_pct: Option<u8>,
+    #[serde(default)]
+    pub gpu_vram_used_mb: Option<u64>,
+    #[serde(default)]
+    pub gpu_vram_total_mb: Option<u64>,
     pub fan_rpms: Vec<u32>,
     pub fan_max_rpm: Option<u32>,
     pub thermal_mode: ThermalMode,

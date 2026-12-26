@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { SETUP_DOWNLOAD_URL } from '../data/kestrelData';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MARQUEE_ITEMS, SETUP_DOWNLOAD_URL } from '../data/kestrelData';
 import { SculpturalField } from './SculpturalField';
 import { MagneticButton } from './MagneticButton';
 import { GlassPanel } from './GlassPanel';
@@ -10,7 +10,7 @@ const HERO_SLIDES = [
   {
     word: 'KESTREL',
     sub: 'The best Lenovo Vantage alternative',
-    cta: 'Download v0.1.4',
+    cta: 'Download v0.1.5',
     href: SETUP_DOWNLOAD_URL,
   },
   {
@@ -21,7 +21,7 @@ const HERO_SLIDES = [
   },
   {
     word: 'FLUID',
-    sub: '60 Hz RGB · Music FFT · Screen Sync',
+    sub: '60 Hz RGB · White Music Pulse · GPU Tuning',
     cta: 'Lighting Lab',
     href: '#lighting',
   },
@@ -89,9 +89,12 @@ export function Hero() {
         style={{ y: titleY, scale: titleScale, opacity: titleOpacity }}
         className="relative z-10 mx-auto w-full max-w-3xl will-change-transform"
       >
+        {/* Subtle orbiting ambient halo behind the hero slab (pure CSS transform) */}
+        <div
+          aria-hidden="true"
+          className="pulse-ring pointer-events-none absolute -inset-6 rounded-[44px] border border-white/[0.08]"
+        />
         <GlassPanel
-          maxTilt={5}
-          lift={1.018}
           className="glass-slab flex flex-col items-center rounded-[36px] px-6 py-16 text-center sm:px-14 sm:py-20"
         >
           <AnimatePresence mode="wait">
@@ -141,7 +144,7 @@ export function Hero() {
         </GlassPanel>
       </motion.div>
 
-      <div className="absolute bottom-9 left-0 right-0 z-20 flex flex-col items-center gap-3.5 px-6">
+      <div className="absolute bottom-6 left-0 right-0 z-20 flex flex-col items-center gap-4">
         <div className="glass-pill flex items-center gap-2 rounded-full px-3 py-2" role="tablist" aria-label="Hero slides">
           {HERO_SLIDES.map((s, i) => (
             <button
@@ -165,6 +168,26 @@ export function Hero() {
             </button>
           ))}
         </div>
+
+        {/* Seamless infinite capability marquee (pure GPU translate3d) */}
+        <div className="w-full overflow-hidden border-y border-white/[0.06] py-2.5">
+          <div className="marquee-track flex items-center gap-8 font-mono-tech text-[10px] uppercase tracking-[0.22em] text-white/45">
+            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
+              <span key={`${item}-${idx}`} className="inline-flex shrink-0 items-center gap-8">
+                <span>{item}</span>
+                <span className="h-1 w-1 rounded-full bg-white/25" />
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <a
+          href="#orbit"
+          aria-label="Scroll to screens"
+          className="float-bob text-white/45 transition-colors hover:text-white"
+        >
+          <ChevronDown className="h-4 w-4 stroke-[1.5]" />
+        </a>
       </div>
     </section>
   );

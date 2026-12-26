@@ -15,6 +15,7 @@ pub mod level_watch;
 pub mod protocol;
 pub mod screen_sync;
 pub mod store;
+pub mod white_fx;
 
 pub use actor::{ActorMsg, LightingActorHandle};
 pub use audio_dsp::AudioFrame;
@@ -40,3 +41,4 @@ pub use protocol::{
 pub use effects::EffectState;
 pub use screen_sync::{extract_vibrant_four_zones, extract_vibrant_four_zones_ex, ScreenSyncConfig};
 pub use store::{load_lighting_store, save_lighting_store};
+pub use white_fx::{WhiteFxHandle, WhiteFxLiveFrame};

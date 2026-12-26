@@ -6,6 +6,7 @@ mod icon;
 mod system;
 mod theme;
 mod tray;
+mod tuning_store;
 mod updater;
 mod views;
 mod widgets;

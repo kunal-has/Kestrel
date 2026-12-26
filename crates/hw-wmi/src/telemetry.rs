@@ -76,6 +76,11 @@ pub fn sample_telemetry_sync(
     let mut gpu_sleeping = false;
     let mut gpu_source: Option<String> = None;
     let mut gpu_power_watts: Option<f32> = None;
+    let mut gpu_core_clock_mhz: Option<u32> = None;
+    let mut gpu_mem_clock_mhz: Option<u32> = None;
+    let mut gpu_util_pct: Option<u8> = None;
+    let mut gpu_vram_used_mb: Option<u64> = None;
+    let mut gpu_vram_total_mb: Option<u64> = None;
     let mut fan1_rpm: Option<u32> = None;
     let mut fan1_source: Option<String> = None;
     let mut fan2_rpm: Option<u32> = None;
@@ -448,7 +453,15 @@ pub fn sample_telemetry_sync(
                     status_text: "OK (Skipped NVML to keep dGPU asleep)".to_string(),
                 });
             }
-            crate::nvml::NvmlStatus::Active { temp_c, power_w } => {
+            crate::nvml::NvmlStatus::Active {
+                temp_c,
+                power_w,
+                core_clock_mhz,
+                mem_clock_mhz,
+                util_pct,
+                vram_used_mb,
+                vram_total_mb,
+            } => {
                 if let Some(t) = temp_c {
                     gpu_temp_c = Some(t);
                     gpu_source = Some("NVML".to_string());
@@ -456,6 +469,11 @@ pub fn sample_telemetry_sync(
                 if let Some(w) = power_w {
                     gpu_power_watts = Some(w);
                 }
+                gpu_core_clock_mhz = core_clock_mhz;
+                gpu_mem_clock_mhz = mem_clock_mhz;
+                gpu_util_pct = util_pct;
+                gpu_vram_used_mb = vram_used_mb;
+                gpu_vram_total_mb = vram_total_mb;
                 raw_probes.push(RawSensorProbe {
                     probe_name: "NVML (nvml.dll) dGPU".to_string(),
                     raw_value: format!("T={:?} P={:?}", temp_c.map(|v| v as u32), power_w),
@@ -538,6 +556,11 @@ pub fn sample_telemetry_sync(
         gpu_sleeping,
         cpu_freq_mhz,
         gpu_power_watts,
+        gpu_core_clock_mhz,
+        gpu_mem_clock_mhz,
+        gpu_util_pct,
+        gpu_vram_used_mb,
+        gpu_vram_total_mb,
         fan_rpms,
         fan_max_rpm,
         thermal_mode,

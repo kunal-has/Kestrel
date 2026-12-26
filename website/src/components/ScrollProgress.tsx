@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { motion, useScroll, useSpring } from 'framer-motion';
+import { useEffect, useRef } from 'react';
 import { REPO_URL, SETUP_DOWNLOAD_URL } from '../data/kestrelData';
 
 const NAV_ITEMS = [
@@ -10,24 +9,39 @@ const NAV_ITEMS = [
 ];
 
 export function ScrollProgress() {
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, { stiffness: 260, damping: 34, restDelta: 0.001 });
-  const [scrolled, setScrolled] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    let rafId = 0;
+    let ticking = false;
+
+    function update() {
+      ticking = false;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${p.toFixed(4)})`;
+      }
+    }
+
+    function onScroll() {
+      if (!ticking) {
+        ticking = true;
+        rafId = requestAnimationFrame(update);
+      }
+    }
+
+    update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   return (
     <header className="fixed left-0 right-0 top-0 z-40 px-4 pt-4 sm:px-6">
-      <div
-        className={`glass-pill mx-auto flex h-14 max-w-[1160px] items-center justify-between rounded-full px-4 transition-all duration-500 sm:px-6 ${
-          scrolled ? 'bg-[#101218]/65' : 'bg-white/[0.04]'
-        }`}
-      >
+      <div className="glass-nav mx-auto flex h-14 max-w-[1160px] items-center justify-between rounded-full px-4 sm:px-6">
         <a
           href="#top"
           className="group flex items-center gap-2.5 text-white transition-opacity hover:opacity-85"
@@ -38,7 +52,7 @@ export function ScrollProgress() {
             alt=""
             width={30}
             height={30}
-            className="h-[30px] w-[30px] rounded-full transition-transform duration-500 group-hover:scale-105 group-hover:rotate-12"
+            className="h-[30px] w-[30px] rounded-full transition-transform duration-300 group-hover:scale-105"
           />
           <span className="font-display text-sm uppercase tracking-[0.18em] text-white">
             Kestrel
@@ -70,16 +84,17 @@ export function ScrollProgress() {
             href={SETUP_DOWNLOAD_URL}
             className="optic-bloom rounded-full bg-white px-4 py-1.5 font-mono-tech text-[10px] font-medium uppercase tracking-[0.16em] text-[#070709] transition-transform duration-200 hover:scale-105 active:scale-95"
           >
-            v0.1.4
+            v0.1.5
           </a>
         </div>
       </div>
 
-      {/* Subtle hairline progress runner tucked beneath the floating pill */}
+      {/* Zero-React-overhead GPU scaleX scroll progress runner */}
       <div className="mx-auto mt-1.5 max-w-[1080px] overflow-hidden rounded-full px-6">
-        <motion.div
-          style={{ scaleX }}
-          className="h-[1.5px] w-full origin-left rounded-full bg-white/60"
+        <div
+          ref={barRef}
+          style={{ transform: 'scaleX(0)' }}
+          className="h-[1.5px] w-full origin-left rounded-full bg-white/60 will-change-transform"
           aria-hidden="true"
         />
       </div>

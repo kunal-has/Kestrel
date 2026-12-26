@@ -29,6 +29,7 @@ pub enum NavTab {
     Thermal,
     Lighting,
     Power,
+    Tuning,
     Hardware,
     Diagnostics,
 }
@@ -40,6 +41,7 @@ impl NavTab {
             Self::Thermal => "Thermal",
             Self::Lighting => "Lighting",
             Self::Power => "Power",
+            Self::Tuning => "Tuning",
             Self::Hardware => "Hardware",
             Self::Diagnostics => "Diagnostics",
         }
@@ -158,8 +160,10 @@ impl KestrelApp {
             } else if inp.key_pressed(Key::Num4) {
                 Some(NavTab::Power)
             } else if inp.key_pressed(Key::Num5) {
-                Some(NavTab::Hardware)
+                Some(NavTab::Tuning)
             } else if inp.key_pressed(Key::Num6) {
+                Some(NavTab::Hardware)
+            } else if inp.key_pressed(Key::Num7) {
                 Some(NavTab::Diagnostics)
             } else {
                 None
@@ -259,7 +263,7 @@ impl KestrelApp {
             ctx.send_viewport_cmd(ViewportCommand::Maximized(!is_max));
         }
 
-        let pill_w = (outer.width() - 32.0).clamp(600.0, 1040.0);
+        let pill_w = (outer.width() - 32.0).clamp(640.0, 1100.0);
         let pill_rect = Rect::from_center_size(
             Pos2::new(outer.center().x, outer.center().y + 2.0),
             Vec2::new(pill_w, 50.0),
@@ -353,6 +357,7 @@ impl KestrelApp {
                     tabs.push(NavTab::Lighting);
                 }
                 tabs.push(NavTab::Power);
+                tabs.push(NavTab::Tuning);
                 tabs.push(NavTab::Hardware);
                 tabs.push(NavTab::Diagnostics);
 
@@ -365,7 +370,7 @@ impl KestrelApp {
                     let galley = ui
                         .painter()
                         .layout_no_wrap(upper.clone(), font.clone(), TEXT_PRIMARY);
-                    let btn_w = galley.size().x + 22.0;
+                    let btn_w = galley.size().x + 18.0;
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(btn_w, 28.0), Sense::click());
                     let act_t = ctx.animate_bool_with_time(resp.id.with("a"), active, 0.16);
                     let hov_t = ctx.animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.10);
@@ -721,6 +726,7 @@ impl eframe::App for KestrelApp {
                                             &mut self.lighting_ui,
                                         ),
                                         NavTab::Power => views::power::show(ui, &mut self.backend),
+                                        NavTab::Tuning => views::tuning::show(ui, &mut self.backend),
                                         NavTab::Hardware => {
                                             views::hardware::show(ui, &mut self.backend)
                                         }

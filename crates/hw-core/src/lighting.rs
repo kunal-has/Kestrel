@@ -22,8 +22,26 @@ impl KeyboardLightTier {
             Self::PerKeySpectrum => "Per-Key Spectrum HID",
             Self::LampArray24 => "24-Zone LampArray HID",
             Self::FourZoneRgb => "4-Zone HID RGB",
-            Self::WhiteBacklight => "White Backlight",
+            Self::WhiteBacklight => "Single-Lit White",
             Self::Unavailable => "None",
+        }
+    }
+
+    pub fn color_depth_label(self) -> &'static str {
+        match self {
+            Self::PerKeySpectrum | Self::LampArray24 | Self::FourZoneRgb => "16.7M RGB",
+            Self::WhiteBacklight => "White (Off / Low / High)",
+            Self::Unavailable => "None",
+        }
+    }
+
+    pub fn max_rate_label(self) -> &'static str {
+        match self {
+            Self::PerKeySpectrum => "60 Hz · 960B HID",
+            Self::LampArray24 => "60 Hz · LampArray",
+            Self::FourZoneRgb => "60 Hz · 33B HID",
+            Self::WhiteBacklight => "Safe EC · ~10 Hz",
+            Self::Unavailable => "N/A",
         }
     }
 
@@ -838,6 +856,77 @@ pub struct LightingAutomations {
     pub fn_q_performance: Option<u8>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WhiteEffectKind {
+    #[default]
+    Static,
+    MusicPulse,
+    Breathe,
+    ReactiveFlash,
+    ThermalPulse,
+}
+
+impl WhiteEffectKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Static => "Static",
+            Self::MusicPulse => "Music Pulse",
+            Self::Breathe => "Breathe",
+            Self::ReactiveFlash => "Reactive",
+            Self::ThermalPulse => "Thermal",
+        }
+    }
+
+    pub const ALL: &'static [Self] = &[
+        Self::Static,
+        Self::MusicPulse,
+        Self::Breathe,
+        Self::ReactiveFlash,
+        Self::ThermalPulse,
+    ];
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhiteEffectSettings {
+    #[serde(default)]
+    pub effect: WhiteEffectKind,
+    #[serde(default)]
+    pub base_level: WhiteBacklightLevel,
+    #[serde(default = "default_one")]
+    pub music_sensitivity: f32,
+    #[serde(default = "default_music_threshold")]
+    pub beat_threshold: f32,
+    #[serde(default = "default_one")]
+    pub speed: f32,
+    #[serde(default = "default_reactive_fade")]
+    pub reactive_hold_ms: u16,
+    #[serde(default = "default_white_thermal_warn")]
+    pub thermal_warn_c: u8,
+}
+
+fn default_music_threshold() -> f32 {
+    0.42
+}
+
+fn default_white_thermal_warn() -> u8 {
+    75
+}
+
+impl Default for WhiteEffectSettings {
+    fn default() -> Self {
+        Self {
+            effect: WhiteEffectKind::Static,
+            base_level: WhiteBacklightLevel::Low,
+            music_sensitivity: 1.15,
+            beat_threshold: 0.42,
+            speed: 1.0,
+            reactive_hold_ms: 450,
+            thermal_warn_c: 75,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EngineSettings {
     pub pace_mode: HidPaceMode,
@@ -850,6 +939,12 @@ pub struct EngineSettings {
     pub automations: LightingAutomations,
     #[serde(default)]
     pub audio_device_id: Option<String>,
+    /// Pushes RGB contrast, saturation, and peak brightness for maximum visual punch.
+    #[serde(default)]
+    pub overdrive_boost: bool,
+    /// Dynamic software effect configuration for single-lit white backlights.
+    #[serde(default)]
+    pub white_fx: WhiteEffectSettings,
 }
 
 impl Default for EngineSettings {
@@ -862,6 +957,8 @@ impl Default for EngineSettings {
             events: EventOverlaySettings::default(),
             automations: LightingAutomations::default(),
             audio_device_id: None,
+            overdrive_boost: false,
+            white_fx: WhiteEffectSettings::default(),
         }
     }
 }

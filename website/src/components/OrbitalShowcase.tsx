@@ -1,10 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  AnimatePresence,
-  motion,
-  useMotionValue,
-  useSpring,
-} from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { APP_TABS } from '../data/kestrelData';
 import { GlassPanel } from './GlassPanel';
@@ -12,14 +7,6 @@ import { GlassPanel } from './GlassPanel';
 export function OrbitalShowcase() {
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
-  const cardRef = useRef<HTMLButtonElement>(null);
-  const sheenRef = useRef<HTMLDivElement>(null);
-  const rectRef = useRef<DOMRect | null>(null);
-
-  const rx = useMotionValue(0);
-  const ry = useMotionValue(0);
-  const srx = useSpring(rx, { stiffness: 200, damping: 26 });
-  const sry = useSpring(ry, { stiffness: 200, damping: 26 });
 
   const count = APP_TABS.length;
   const active = APP_TABS[index];
@@ -34,20 +21,6 @@ export function OrbitalShowcase() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [fullscreen, count]);
-
-  function onTilt(e: React.PointerEvent<HTMLButtonElement>) {
-    if (e.pointerType !== 'mouse' || !rectRef.current) return;
-    const r = rectRef.current;
-    const lx = e.clientX - r.left;
-    const ly = e.clientY - r.top;
-    const px = lx / r.width - 0.5;
-    const py = ly / r.height - 0.5;
-    ry.set(px * 6);
-    rx.set(-py * 6);
-    if (sheenRef.current) {
-      sheenRef.current.style.transform = `translate3d(${lx.toFixed(0)}px, ${ly.toFixed(0)}px, 0)`;
-    }
-  }
 
   return (
     <section
@@ -94,37 +67,25 @@ export function OrbitalShowcase() {
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-          <div className="flex items-center justify-center" style={{ perspective: 1200 }}>
+          <div className="flex items-center justify-center">
             <AnimatePresence mode="wait">
               <motion.button
-                ref={cardRef}
                 key={active.id}
                 type="button"
-                onPointerEnter={(e) => {
-                  if (e.pointerType === 'mouse' && cardRef.current) {
-                    rectRef.current = cardRef.current.getBoundingClientRect();
-                  }
-                }}
-                onPointerMove={onTilt}
-                onPointerLeave={() => {
-                  rectRef.current = null;
-                  rx.set(0);
-                  ry.set(0);
-                }}
                 onClick={() => setFullscreen(true)}
-                style={{ rotateX: srx, rotateY: sry }}
-                initial={{ opacity: 0, scale: 0.98, y: 8 }}
+                initial={{ opacity: 0, scale: 0.975, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.98, y: -6 }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="glass-slab glass-sheen w-full rounded-[32px] p-3 will-change-transform sm:p-4"
+                exit={{ opacity: 0, scale: 0.985, y: -10 }}
+                transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                whileHover={{ y: -4, scale: 1.008 }}
+                whileTap={{ scale: 0.992 }}
+                className="glass-slab w-full rounded-[32px] p-3 transition-colors hover:border-white/25 sm:p-4"
               >
-                <div ref={sheenRef} className="glass-sheen-layer" aria-hidden="true" />
                 <div className="aspect-[1475/950] w-full overflow-hidden rounded-[22px] bg-[#070709]">
                   <img
                     src={active.image}
                     alt={`${active.label} screenshot`}
-                    className="h-full w-full object-contain"
+                    className="h-full w-full object-contain transition-transform duration-500 hover:scale-[1.015]"
                   />
                 </div>
               </motion.button>

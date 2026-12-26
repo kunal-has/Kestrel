@@ -37,7 +37,10 @@ pub use lib_util::{
     spawn_brightness_watcher,
 };
 pub use lighting::WmiWhiteBacklightProvider;
-pub use nvml::{has_nvml, sample_nvml_detailed, sample_nvml_gpu, NvmlStatus};
+pub use nvml::{
+    apply_nvml_tuning, has_nvml, probe_nvml_tuning_caps, reset_nvml_tuning, sample_nvml_detailed,
+    sample_nvml_gpu, NvmlStatus,
+};
 pub use probe::{probe_smbios, probe_wmi_capabilities, WmiProbeResult};
 pub use telemetry::{TelemetryCapabilities, WmiTelemetrySource};
 #[cfg(windows)]

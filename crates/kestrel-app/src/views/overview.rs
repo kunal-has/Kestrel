@@ -392,15 +392,28 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, active_tab: &mut Nav
                     );
 
                     ui.add_space(16.0);
-                    ui.horizontal(|ui| {
-                        if widgets::star_action_capsule(ui, "Thermal Studio", 162.0).clicked() {
+                    ui.horizontal_wrapped(|ui| {
+                        if widgets::star_action_capsule(ui, "Thermal Studio", 152.0).clicked() {
                             *active_tab = NavTab::Thermal;
                         }
-                        if features.lighting_tier.is_rgb() {
-                            ui.add_space(6.0);
-                            if ui
+                        if ui
+                            .add_sized(
+                                Vec2::new(102.0, 34.0),
+                                egui::Button::new(
+                                    egui::RichText::new("TUNING")
+                                        .font(theme::mono(10.0))
+                                        .color(TEXT_PRIMARY),
+                                )
+                                .corner_radius(CornerRadius::same(255)),
+                            )
+                            .clicked()
+                        {
+                            *active_tab = NavTab::Tuning;
+                        }
+                        if features.lighting_tier != KeyboardLightTier::Unavailable
+                            && ui
                                 .add_sized(
-                                    Vec2::new(138.0, 34.0),
+                                    Vec2::new(118.0, 34.0),
                                     egui::Button::new(
                                         egui::RichText::new("LIGHTING LAB")
                                             .font(theme::mono(10.0))
@@ -409,15 +422,86 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, active_tab: &mut Nav
                                     .corner_radius(CornerRadius::same(255)),
                                 )
                                 .clicked()
-                            {
-                                *active_tab = NavTab::Lighting;
-                            }
+                        {
+                            *active_tab = NavTab::Lighting;
                         }
                     });
                 });
             },
         );
     });
+
+    ui.add_space(16.0);
+
+    // -------------------------------------------------------------------------
+    // 3. LAPTOP CAPABILITY MATRIX (Clearly differentiates what THIS laptop supports)
+    // -------------------------------------------------------------------------
+    theme::card(ui, None, |ui| {
+        theme::bento_header(
+            ui,
+            "Device Capabilities",
+            &format!("{} · Probed live from hardware", smbios.family.label()),
+            |_| {},
+        );
+        ui.add_space(12.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            cap_chip(ui, &format!("Thermal: {}", tier.label()), features.thermal_mode_control);
+            cap_chip(
+                ui,
+                if features.fan_curve_editable {
+                    "Fan Curve: Editable"
+                } else if features.fan_rpm_readable {
+                    "Fans: RPM Read-Only"
+                } else {
+                    "Fans: BIOS Auto"
+                },
+                features.fan_curve_editable,
+            );
+            cap_chip(
+                ui,
+                &format!("Keyboard: {}", features.lighting_tier.label()),
+                features.lighting_tier != KeyboardLightTier::Unavailable,
+            );
+            cap_chip(
+                ui,
+                if features.thinkpad_charge_thresholds {
+                    "Battery: Start/Stop %"
+                } else if features.conservation_mode {
+                    "Battery: Conservation"
+                } else {
+                    "Battery: Monitor Only"
+                },
+                features.thinkpad_charge_thresholds || features.conservation_mode,
+            );
+            cap_chip(
+                ui,
+                if features.gpu_mode_switch {
+                    "GPU MUX: Supported"
+                } else {
+                    "GPU MUX: Not Present"
+                },
+                features.gpu_mode_switch,
+            );
+            cap_chip(
+                ui,
+                if features.gpu_tuning_supported {
+                    "GPU Tuning: NVML"
+                } else {
+                    "GPU Tuning: iGPU / Locked"
+                },
+                features.gpu_tuning_supported,
+            );
+        });
+    });
+}
+
+fn cap_chip(ui: &mut egui::Ui, text: &str, supported: bool) {
+    widgets::pill_badge(
+        ui,
+        text,
+        Some(if supported { ACCENT_OK } else { TEXT_MUTED }),
+    );
 }
 
 fn clean_kv_row(ui: &mut egui::Ui, label: &str, value: &str) {

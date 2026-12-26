@@ -1,11 +1,16 @@
-//! Dynamic runtime loader for NVIDIA `nvml.dll` (zero link-time dependency)
-//! with a zero-wake `DEVPKEY_Device_PowerData` check so sleeping Optimus dGPUs
-//! in D3cold are NEVER woken just to poll telemetry.
+//! Dynamic runtime loader for NVIDIA `nvml.dll` (zero link-time dependency,
+//! strictly `LOAD_LIBRARY_SEARCH_SYSTEM32`) with a zero-wake `DEVPKEY_Device_PowerData`
+//! check so sleeping Optimus dGPUs in D3cold are NEVER woken just to poll telemetry.
+//!
+//! Also exposes optional safe GPU tuning APIs (power limit, core/mem VF clock offsets,
+//! locked boost clocks) probed dynamically via `GetProcAddress`.
 
 #[cfg(windows)]
 use core::ffi::c_void;
 #[cfg(windows)]
 use std::sync::OnceLock;
+
+use hw_core::{GpuTuningCaps, GpuTuningProfile};
 
 #[derive(Debug, Clone)]
 pub enum NvmlStatus {
@@ -14,7 +19,27 @@ pub enum NvmlStatus {
     Active {
         temp_c: Option<f32>,
         power_w: Option<f32>,
+        core_clock_mhz: Option<u32>,
+        mem_clock_mhz: Option<u32>,
+        util_pct: Option<u8>,
+        vram_used_mb: Option<u64>,
+        vram_total_mb: Option<u64>,
     },
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct NvmlUtilization {
+    gpu: u32,
+    memory: u32,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct NvmlMemory {
+    total: u64,
+    free: u64,
+    used: u64,
 }
 
 #[cfg(windows)]
@@ -22,15 +47,59 @@ type FnNvmlInitV2 = unsafe extern "system" fn() -> i32;
 #[cfg(windows)]
 type FnNvmlDeviceGetHandleByIndexV2 = unsafe extern "system" fn(u32, *mut *mut c_void) -> i32;
 #[cfg(windows)]
+type FnNvmlDeviceGetName = unsafe extern "system" fn(*mut c_void, *mut u8, u32) -> i32;
+#[cfg(windows)]
 type FnNvmlDeviceGetTemperature = unsafe extern "system" fn(*mut c_void, u32, *mut u32) -> i32;
 #[cfg(windows)]
 type FnNvmlDeviceGetPowerUsage = unsafe extern "system" fn(*mut c_void, *mut u32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetClockInfo = unsafe extern "system" fn(*mut c_void, u32, *mut u32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetUtilizationRates =
+    unsafe extern "system" fn(*mut c_void, *mut NvmlUtilization) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetMemoryInfo = unsafe extern "system" fn(*mut c_void, *mut NvmlMemory) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetU32 = unsafe extern "system" fn(*mut c_void, *mut u32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetU32Pair = unsafe extern "system" fn(*mut c_void, *mut u32, *mut u32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceSetU32 = unsafe extern "system" fn(*mut c_void, u32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetTempThreshold = unsafe extern "system" fn(*mut c_void, u32, *mut u32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetI32 = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceSetI32 = unsafe extern "system" fn(*mut c_void, i32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceGetI32Pair = unsafe extern "system" fn(*mut c_void, *mut i32, *mut i32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceSetU32Pair = unsafe extern "system" fn(*mut c_void, u32, u32) -> i32;
+#[cfg(windows)]
+type FnNvmlDeviceVoid = unsafe extern "system" fn(*mut c_void) -> i32;
 
 #[cfg(windows)]
 struct NvmlTable {
     get_handle: FnNvmlDeviceGetHandleByIndexV2,
     get_temp: FnNvmlDeviceGetTemperature,
     get_power: FnNvmlDeviceGetPowerUsage,
+    get_name: Option<FnNvmlDeviceGetName>,
+    get_clock: Option<FnNvmlDeviceGetClockInfo>,
+    get_util: Option<FnNvmlDeviceGetUtilizationRates>,
+    get_mem: Option<FnNvmlDeviceGetMemoryInfo>,
+    get_power_limit: Option<FnNvmlDeviceGetU32>,
+    get_default_power_limit: Option<FnNvmlDeviceGetU32>,
+    get_power_constraints: Option<FnNvmlDeviceGetU32Pair>,
+    set_power_limit: Option<FnNvmlDeviceSetU32>,
+    get_temp_threshold: Option<FnNvmlDeviceGetTempThreshold>,
+    get_gpc_offset: Option<FnNvmlDeviceGetI32>,
+    set_gpc_offset: Option<FnNvmlDeviceSetI32>,
+    get_gpc_min_max: Option<FnNvmlDeviceGetI32Pair>,
+    get_mem_offset: Option<FnNvmlDeviceGetI32>,
+    set_mem_offset: Option<FnNvmlDeviceSetI32>,
+    get_mem_min_max: Option<FnNvmlDeviceGetI32Pair>,
+    set_locked_clocks: Option<FnNvmlDeviceSetU32Pair>,
+    reset_locked_clocks: Option<FnNvmlDeviceVoid>,
 }
 
 #[cfg(windows)]
@@ -42,15 +111,33 @@ fn nvml_dll_exists() -> bool {
 }
 
 #[cfg(windows)]
+fn nvml_rc_msg(rc: i32) -> &'static str {
+    match rc {
+        0 => "OK",
+        2 => "Invalid argument",
+        3 => "Locked / not supported by driver or VBIOS",
+        4 => "Permission denied (run as Administrator)",
+        6 => "GPU not found",
+        9 => "Driver not loaded",
+        _ => "NVML driver error",
+    }
+}
+
+#[cfg(windows)]
 fn nvml_table() -> Result<&'static NvmlTable, String> {
     if let Some(table) = NVML_TABLE.get() {
         return Ok(table);
     }
-    use windows::core::{s, w};
-    use windows::Win32::Foundation::FreeLibrary;
+    use windows::core::{s, w, PCSTR};
+    use windows::Win32::Foundation::{FreeLibrary, HMODULE};
     use windows::Win32::System::LibraryLoader::{
         GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
     };
+
+    unsafe fn opt_sym<T: Copy>(lib: HMODULE, name: PCSTR) -> Option<T> {
+        let addr = GetProcAddress(lib, name)?;
+        Some(std::mem::transmute_copy(&addr))
+    }
 
     unsafe {
         // Strictly load from System32 only (prevents DLL search-order hijacking).
@@ -82,6 +169,26 @@ fn nvml_table() -> Result<&'static NvmlTable, String> {
                 get_handle,
                 get_temp,
                 get_power,
+                get_name: opt_sym(lib, s!("nvmlDeviceGetName")),
+                get_clock: opt_sym(lib, s!("nvmlDeviceGetClockInfo")),
+                get_util: opt_sym(lib, s!("nvmlDeviceGetUtilizationRates")),
+                get_mem: opt_sym(lib, s!("nvmlDeviceGetMemoryInfo")),
+                get_power_limit: opt_sym(lib, s!("nvmlDeviceGetPowerManagementLimit")),
+                get_default_power_limit: opt_sym(lib, s!("nvmlDeviceGetPowerManagementDefaultLimit")),
+                get_power_constraints: opt_sym(
+                    lib,
+                    s!("nvmlDeviceGetPowerManagementLimitConstraints"),
+                ),
+                set_power_limit: opt_sym(lib, s!("nvmlDeviceSetPowerManagementLimit")),
+                get_temp_threshold: opt_sym(lib, s!("nvmlDeviceGetTemperatureThreshold")),
+                get_gpc_offset: opt_sym(lib, s!("nvmlDeviceGetGpcClkVfOffset")),
+                set_gpc_offset: opt_sym(lib, s!("nvmlDeviceSetGpcClkVfOffset")),
+                get_gpc_min_max: opt_sym(lib, s!("nvmlDeviceGetGpcClkMinMaxVfOffset")),
+                get_mem_offset: opt_sym(lib, s!("nvmlDeviceGetMemClkVfOffset")),
+                set_mem_offset: opt_sym(lib, s!("nvmlDeviceSetMemClkVfOffset")),
+                get_mem_min_max: opt_sym(lib, s!("nvmlDeviceGetMemClkMinMaxVfOffset")),
+                set_locked_clocks: opt_sym(lib, s!("nvmlDeviceSetGpuLockedClocks")),
+                reset_locked_clocks: opt_sym(lib, s!("nvmlDeviceResetGpuLockedClocks")),
             })
         })();
 
@@ -100,7 +207,6 @@ fn nvml_table() -> Result<&'static NvmlTable, String> {
 
 /// Checks if any NVIDIA PCI display adapter (`VEN_10DE`) is currently in `D0` active state
 /// via `DEVPKEY_Device_PowerData` (`PD_MostRecentPowerState` at byte offset 4).
-/// Returns `Some(true)` if awake (`D0`), `Some(false)` if sleeping (`D1`–`D3`), `None` if unknown.
 #[cfg(windows)]
 fn is_nvidia_dgpu_awake() -> Option<bool> {
     use windows::core::GUID;
@@ -111,9 +217,7 @@ fn is_nvidia_dgpu_awake() -> Option<bool> {
     use windows::Win32::Devices::Properties::DEVPROPTYPE;
     use windows::Win32::Foundation::DEVPROPKEY;
 
-    // GUID_DEVCLASS_DISPLAY = {4d36e968-e325-11ce-bfc1-08002be10318}
     const GUID_DISPLAY: GUID = GUID::from_u128(0x4d36e968_e325_11ce_bfc1_08002be10318);
-    // DEVPKEY_Device_PowerData = {a45c254e-df1c-4efd-8020-67d146a850e0}, pid = 32
     const DEVPKEY_POWER_DATA: DEVPROPKEY = DEVPROPKEY {
         fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
         pid: 32,
@@ -163,8 +267,6 @@ fn is_nvidia_dgpu_awake() -> Option<bool> {
             .is_ok()
                 && out_len >= 8
             {
-                // CM_POWER_DATA: offset 0 = PD_Size (u32), offset 4 = PD_MostRecentPowerState (u32)
-                // DEVICE_POWER_STATE: 1 = PowerDeviceD0 (awake), 2..=4 = D1/D2/D3 (sleeping)
                 let d_state = u32::from_le_bytes([
                     power_buf[4],
                     power_buf[5],
@@ -175,7 +277,6 @@ fn is_nvidia_dgpu_awake() -> Option<bool> {
                     any_awake = true;
                 }
             } else {
-                // Unknown power state: avoid claiming sleeping falsely.
                 let _ = SetupDiDestroyDeviceInfoList(hdev);
                 return None;
             }
@@ -189,8 +290,7 @@ fn is_nvidia_dgpu_awake() -> Option<bool> {
     }
 }
 
-/// Checks whether `nvml.dll` is present on disk WITHOUT calling `nvmlInit_v2`
-/// (prevents waking a sleeping discrete GPU during startup probing).
+/// Checks whether `nvml.dll` is present on disk WITHOUT calling `nvmlInit_v2`.
 pub fn has_nvml() -> bool {
     #[cfg(windows)]
     {
@@ -202,14 +302,13 @@ pub fn has_nvml() -> bool {
     }
 }
 
-/// Queries NVIDIA GPU temperature and power WITHOUT waking a D3cold dGPU.
+/// Queries NVIDIA GPU temperature, power, clocks, utilization, and VRAM WITHOUT waking D3cold.
 pub fn sample_nvml_detailed() -> NvmlStatus {
     #[cfg(windows)]
     {
         if !nvml_dll_exists() {
             return NvmlStatus::Unavailable("nvml.dll not installed".to_string());
         }
-        // Zero-wake power-state guard BEFORE touching NVML!
         if matches!(is_nvidia_dgpu_awake(), Some(false)) {
             return NvmlStatus::Sleeping;
         }
@@ -222,6 +321,7 @@ pub fn sample_nvml_detailed() -> NvmlStatus {
         if h_rc != 0 || dev.is_null() {
             return NvmlStatus::Unavailable(format!("nvmlDeviceGetHandleByIndex_v2 code {h_rc}"));
         }
+
         let mut temp_c = 0u32;
         let t_rc = unsafe { (tbl.get_temp)(dev, 0, &mut temp_c) };
         let temp = if t_rc == 0 && (10..=120).contains(&temp_c) {
@@ -229,6 +329,7 @@ pub fn sample_nvml_detailed() -> NvmlStatus {
         } else {
             None
         };
+
         let mut power_mw = 0u32;
         let p_rc = unsafe { (tbl.get_power)(dev, &mut power_mw) };
         let power = if p_rc == 0 && power_mw < 500_000 {
@@ -236,12 +337,46 @@ pub fn sample_nvml_detailed() -> NvmlStatus {
         } else {
             None
         };
-        if temp.is_none() && power.is_none() {
+
+        let core_clock_mhz = tbl.get_clock.and_then(|f| {
+            let mut mhz = 0u32;
+            (unsafe { f(dev, 0, &mut mhz) } == 0 && mhz > 0).then_some(mhz)
+        });
+        let mem_clock_mhz = tbl.get_clock.and_then(|f| {
+            let mut mhz = 0u32;
+            (unsafe { f(dev, 2, &mut mhz) } == 0 && mhz > 0).then_some(mhz)
+        });
+        let util_pct = tbl.get_util.and_then(|f| {
+            let mut u = NvmlUtilization { gpu: 0, memory: 0 };
+            (unsafe { f(dev, &mut u) } == 0).then_some(u.gpu.min(100) as u8)
+        });
+        let (vram_used_mb, vram_total_mb) = tbl
+            .get_mem
+            .and_then(|f| {
+                let mut m = NvmlMemory {
+                    total: 0,
+                    free: 0,
+                    used: 0,
+                };
+                if unsafe { f(dev, &mut m) } == 0 && m.total > 0 {
+                    Some((Some(m.used / (1024 * 1024)), Some(m.total / (1024 * 1024))))
+                } else {
+                    None
+                }
+            })
+            .unwrap_or((None, None));
+
+        if temp.is_none() && power.is_none() && core_clock_mhz.is_none() {
             NvmlStatus::Unavailable(format!("temp_rc={t_rc}, power_rc={p_rc}"))
         } else {
             NvmlStatus::Active {
                 temp_c: temp,
                 power_w: power,
+                core_clock_mhz,
+                mem_clock_mhz,
+                util_pct,
+                vram_used_mb,
+                vram_total_mb,
             }
         }
     }
@@ -251,10 +386,255 @@ pub fn sample_nvml_detailed() -> NvmlStatus {
     }
 }
 
+/// Probes safe GPU tuning capabilities (power limits, clock offsets, locked clocks)
+/// without waking a sleeping Optimus dGPU.
+pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
+    #[cfg(windows)]
+    {
+        let mut caps = GpuTuningCaps {
+            nvml_present: nvml_dll_exists(),
+            ..Default::default()
+        };
+        if !caps.nvml_present {
+            caps.driver_note = Some("No NVIDIA NVML driver detected".to_string());
+            return caps;
+        }
+        if matches!(is_nvidia_dgpu_awake(), Some(false)) {
+            caps.gpu_sleeping = true;
+            caps.driver_note =
+                Some("dGPU is asleep in D3cold — keeping it asleep to save battery.".to_string());
+            return caps;
+        }
+        let tbl = match nvml_table() {
+            Ok(t) => t,
+            Err(e) => {
+                caps.driver_note = Some(e);
+                return caps;
+            }
+        };
+        let mut dev: *mut c_void = std::ptr::null_mut();
+        if unsafe { (tbl.get_handle)(0, &mut dev) } != 0 || dev.is_null() {
+            caps.driver_note = Some("Could not acquire GPU handle via NVML".to_string());
+            return caps;
+        }
+
+        if let Some(f) = tbl.get_name {
+            let mut buf = [0u8; 96];
+            if unsafe { f(dev, buf.as_mut_ptr(), buf.len() as u32) } == 0 {
+                let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+                caps.gpu_name = String::from_utf8_lossy(&buf[..end]).trim().to_string();
+            }
+        }
+
+        if let (Some(get_lim), Some(get_con)) = (tbl.get_power_limit, tbl.get_power_constraints) {
+            let mut cur_mw = 0u32;
+            let mut min_mw = 0u32;
+            let mut max_mw = 0u32;
+            let ok_cur = unsafe { get_lim(dev, &mut cur_mw) } == 0;
+            let ok_con = unsafe { get_con(dev, &mut min_mw, &mut max_mw) } == 0;
+            if ok_cur {
+                caps.current_power_limit_w = Some((cur_mw as f32 / 1000.0).round());
+            }
+            if let Some(get_def) = tbl.get_default_power_limit {
+                let mut def_mw = 0u32;
+                if unsafe { get_def(dev, &mut def_mw) } == 0 {
+                    caps.default_power_limit_w = Some((def_mw as f32 / 1000.0).round());
+                }
+            }
+            if ok_con && max_mw > min_mw && tbl.set_power_limit.is_some() {
+                caps.min_power_limit_w = Some((min_mw as f32 / 1000.0).round());
+                caps.max_power_limit_w = Some((max_mw as f32 / 1000.0).round());
+                caps.power_limit_supported = true;
+            }
+        }
+
+        if let Some(get_t) = tbl.get_temp_threshold {
+            let mut t = 0u32;
+            // 3 = NVML_TEMPERATURE_THRESHOLD_GPU_MAX (fallback 1 = SLOWDOWN)
+            if (unsafe { get_t(dev, 3, &mut t) } == 0 || unsafe { get_t(dev, 1, &mut t) } == 0)
+                && (50..=115).contains(&t)
+            {
+                caps.thermal_limit_c = Some(t);
+            }
+        }
+
+        if let Some(get_mm) = tbl.get_gpc_min_max {
+            let mut lo = 0i32;
+            let mut hi = 0i32;
+            if unsafe { get_mm(dev, &mut lo, &mut hi) } == 0 && hi > lo && tbl.set_gpc_offset.is_some()
+            {
+                caps.core_offset_supported = true;
+                caps.core_offset_min_mhz = lo.max(-350);
+                caps.core_offset_max_mhz = hi.min(300);
+            }
+        }
+        if let Some(get_off) = tbl.get_gpc_offset {
+            let mut cur = 0i32;
+            if unsafe { get_off(dev, &mut cur) } == 0 {
+                caps.current_core_offset_mhz = cur;
+            }
+        }
+
+        if let Some(get_mm) = tbl.get_mem_min_max {
+            let mut lo = 0i32;
+            let mut hi = 0i32;
+            if unsafe { get_mm(dev, &mut lo, &mut hi) } == 0 && hi > lo && tbl.set_mem_offset.is_some()
+            {
+                caps.mem_offset_supported = true;
+                caps.mem_offset_min_mhz = lo.max(-600);
+                caps.mem_offset_max_mhz = hi.min(1200);
+            }
+        }
+        if let Some(get_off) = tbl.get_mem_offset {
+            let mut cur = 0i32;
+            if unsafe { get_off(dev, &mut cur) } == 0 {
+                caps.current_mem_offset_mhz = cur;
+            }
+        }
+
+        caps.clock_lock_supported = tbl.set_locked_clocks.is_some() && tbl.reset_locked_clocks.is_some();
+        if !caps.power_limit_supported && !caps.core_offset_supported && !caps.mem_offset_supported {
+            caps.driver_note = Some(
+                "Driver/VBIOS locks raw offsets on this GPU. Locked boost clock & Thermal Modes remain available."
+                    .to_string(),
+            );
+        }
+        caps
+    }
+    #[cfg(not(windows))]
+    {
+        GpuTuningCaps::default()
+    }
+}
+
+/// Applies a sanitized GPU tuning profile via NVML, returning a concise status summary.
+pub fn apply_nvml_tuning(profile: &GpuTuningProfile) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let caps = probe_nvml_tuning_caps();
+        if caps.gpu_sleeping {
+            return Err("dGPU is sleeping in D3cold — launch a GPU app or switch MUX first.".to_string());
+        }
+        if !caps.nvml_present {
+            return Err("NVIDIA NVML driver not available.".to_string());
+        }
+        let tbl = nvml_table()?;
+        let mut dev: *mut c_void = std::ptr::null_mut();
+        let rc = unsafe { (tbl.get_handle)(0, &mut dev) };
+        if rc != 0 || dev.is_null() {
+            return Err(format!("GPU handle failed: {}", nvml_rc_msg(rc)));
+        }
+
+        let safe = profile.clone().sanitized(Some(&caps));
+        let mut applied = Vec::new();
+        let mut errors = Vec::new();
+
+        if caps.core_offset_supported {
+            if let Some(f) = tbl.set_gpc_offset {
+                let r = unsafe { f(dev, safe.core_offset_mhz) };
+                if r == 0 {
+                    applied.push(format!("Core {:+} MHz", safe.core_offset_mhz));
+                } else {
+                    errors.push(format!("Core offset: {}", nvml_rc_msg(r)));
+                }
+            }
+        }
+        if caps.mem_offset_supported {
+            if let Some(f) = tbl.set_mem_offset {
+                let r = unsafe { f(dev, safe.mem_offset_mhz) };
+                if r == 0 {
+                    applied.push(format!("VRAM {:+} MHz", safe.mem_offset_mhz));
+                } else {
+                    errors.push(format!("VRAM offset: {}", nvml_rc_msg(r)));
+                }
+            }
+        }
+        if caps.power_limit_supported {
+            if let (Some(pw), Some(f)) = (safe.power_limit_w, tbl.set_power_limit) {
+                let mw = (pw.round() as u32) * 1000;
+                let r = unsafe { f(dev, mw) };
+                if r == 0 {
+                    applied.push(format!("Power {:.0}W", pw));
+                } else {
+                    errors.push(format!("Power limit: {}", nvml_rc_msg(r)));
+                }
+            }
+        }
+        if caps.clock_lock_supported {
+            if let Some(max_clk) = safe.lock_max_clock_mhz {
+                if let Some(f) = tbl.set_locked_clocks {
+                    let r = unsafe { f(dev, 210, max_clk) };
+                    if r == 0 {
+                        applied.push(format!("Max Clock {max_clk} MHz"));
+                    } else {
+                        errors.push(format!("Clock cap: {}", nvml_rc_msg(r)));
+                    }
+                }
+            } else if let Some(f) = tbl.reset_locked_clocks {
+                let _ = unsafe { f(dev) };
+            }
+        }
+
+        if applied.is_empty() && !errors.is_empty() {
+            Err(errors.join(" · "))
+        } else if !errors.is_empty() {
+            Ok(format!(
+                "Applied {} (skipped: {})",
+                applied.join(", "),
+                errors.join(", ")
+            ))
+        } else if applied.is_empty() {
+            Ok("No writable tuning knobs on this GPU driver.".to_string())
+        } else {
+            Ok(format!("Applied {}", applied.join(" · ")))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = profile;
+        Err("Windows only".to_string())
+    }
+}
+
+/// Resets GPU core/memory offsets, locked clocks, and power limit back to factory stock.
+pub fn reset_nvml_tuning() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let caps = probe_nvml_tuning_caps();
+        if caps.gpu_sleeping || !caps.nvml_present {
+            return Ok("Reset profile to stock defaults.".to_string());
+        }
+        let tbl = nvml_table()?;
+        let mut dev: *mut c_void = std::ptr::null_mut();
+        if unsafe { (tbl.get_handle)(0, &mut dev) } != 0 || dev.is_null() {
+            return Err("Could not acquire GPU handle".to_string());
+        }
+        if let Some(f) = tbl.set_gpc_offset {
+            let _ = unsafe { f(dev, 0) };
+        }
+        if let Some(f) = tbl.set_mem_offset {
+            let _ = unsafe { f(dev, 0) };
+        }
+        if let Some(f) = tbl.reset_locked_clocks {
+            let _ = unsafe { f(dev) };
+        }
+        if let (Some(def_w), Some(f)) = (caps.default_power_limit_w, tbl.set_power_limit) {
+            let _ = unsafe { f(dev, (def_w.round() as u32) * 1000) };
+        }
+        Ok("Restored GPU to factory stock clocks & power limit.".to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Windows only".to_string())
+    }
+}
+
 /// Convenience tuple wrapper returning `(gpu_temp_c, gpu_power_watts)`.
 pub fn sample_nvml_gpu() -> (Option<f32>, Option<f32>) {
     match sample_nvml_detailed() {
-        NvmlStatus::Active { temp_c, power_w } => (temp_c, power_w),
+        NvmlStatus::Active {
+            temp_c, power_w, ..
+        } => (temp_c, power_w),
         _ => (None, None),
     }
 }

@@ -16,7 +16,7 @@ use hw_core::{
     builtin_presets, BatteryLightAction, CaptureArea, ColorTheme, EffectKind, EffectParams,
     HidPaceMode, KeyGroup, KeyboardLightTier, LedCalibration, LightingProfile, MusicMode,
     NativeMode, ReactiveStyle, RgbColor, SystemEventOverlayKind, ThermalSource, WaveDirection,
-    WhiteBacklightLevel,
+    WhiteBacklightLevel, WhiteEffectKind,
 };
 use hw_keyboard::{key_indices_for_group, wireframe_keys, WIREFRAME_ROWS};
 
@@ -107,34 +107,276 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut Lighting
 }
 
 fn show_white_backlight(ui: &mut egui::Ui, backend: &mut BackendClient) {
-    theme::hero_card(ui, None, |ui| {
+    let mut cfg = backend.lighting_store.settings.white_fx.clone();
+    let wf = backend.white_fx_frame.clone();
+    let mut cfg_dirty = false;
+
+    // 1. Focal Hardware Detection + Live White Glow Hero Slab
+    theme::hero_card(ui, Some(SURFACE_LIGHT), |ui| {
         theme::bento_header(
             ui,
             "Lighting Studio",
-            "White Keyboard Backlight",
+            "Single-Lit White Backlight  ·  No RGB Colors",
             |ui| {
-                widgets::pill_badge(ui, "White Backlight", None);
+                widgets::pill_badge(ui, "Safe EC · ~10 Hz", Some(ACCENT_OK));
+                widgets::pill_badge(ui, "Single-Lit White", Some(SURFACE_LIGHT));
             },
         );
+        ui.add_space(14.0);
+
+        // Live White Backlight Intensity Bar (mirrors Off / Low / High state in real time)
+        let active_lvl = if cfg.effect == WhiteEffectKind::Static {
+            backend.white_level
+        } else {
+            wf.active_level
+        };
+        let glow_frac = match active_lvl {
+            WhiteBacklightLevel::Off => 0.0,
+            WhiteBacklightLevel::Low => 0.45,
+            WhiteBacklightLevel::High => 1.0,
+            WhiteBacklightLevel::Auto => 0.65,
+        };
+        let (bar_r, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width().max(180.0), 34.0), Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(bar_r, CornerRadius::same(14), BG_INSET);
+        p.rect_stroke(
+            bar_r,
+            CornerRadius::same(14),
+            Stroke::new(1.0, BORDER_HAIRLINE),
+            egui::StrokeKind::Inside,
+        );
+        let segs = 12usize;
+        let inner = bar_r.shrink(6.0);
+        let gap = 5.0;
+        let sw = ((inner.width() - gap * (segs - 1) as f32) / segs as f32).max(6.0);
+        let lit_col = if glow_frac > 0.7 {
+            Color32::from_rgb(0xFF, 0xFF, 0xFF)
+        } else if glow_frac > 0.1 {
+            Color32::from_rgb(0xB8, 0xBE, 0xCC)
+        } else {
+            BG_ELEVATED
+        };
+        for i in 0..segs {
+            let x0 = inner.min.x + i as f32 * (sw + gap);
+            let sr = Rect::from_min_max(Pos2::new(x0, inner.min.y), Pos2::new(x0 + sw, inner.max.y));
+            p.rect_filled(sr, CornerRadius::same(6), if glow_frac > 0.05 { lit_col } else { BG_ELEVATED });
+        }
+        p.text(
+            bar_r.center(),
+            Align2::CENTER_CENTER,
+            format!("LIVE OUTPUT  ·  {}", active_lvl.label().to_ascii_uppercase()),
+            theme::mono(10.0),
+            if glow_frac > 0.3 { TEXT_ON_LIGHT } else { TEXT_SECONDARY },
+        );
+
         ui.add_space(12.0);
-        widgets::setting_row_w(
-            ui,
-            "Backlight Brightness",
-            "Off / Low / High / Auto",
-            280.0,
-            |ui| {
+        ui.label(
+            egui::RichText::new(
+                "Detected a single-color white keyboard. RGB color pickers and per-zone gradients are hidden automatically — Music Pulse, Breathe, Reactive, and Thermal Pulse modulate your white LED brightness safely.",
+            )
+            .font(theme::mono(10.0))
+            .color(TEXT_MUTED),
+        );
+    });
+
+    ui.add_space(12.0);
+
+    // 2. Effect Picker (5 White-Backlight Modes)
+    theme::card(ui, None, |ui| {
+        let fx_opts: Vec<_> = WhiteEffectKind::ALL
+            .iter()
+            .map(|&f| (f, f.label(), ""))
+            .collect();
+        if let Some(picked) = widgets::pill_grid(ui, &fx_opts, cfg.effect, 5) {
+            cfg.effect = picked;
+            cfg_dirty = true;
+        }
+    });
+
+    ui.add_space(12.0);
+
+    // 3. Mode-Specific Controls
+    theme::card(ui, None, |ui| match cfg.effect {
+        WhiteEffectKind::Static => {
+            widgets::setting_row_w(
+                ui,
+                "Backlight Level",
+                "Firmware white LED brightness step",
+                290.0,
+                |ui| {
+                    let opts = [
+                        (WhiteBacklightLevel::Off, "Off", None),
+                        (WhiteBacklightLevel::Low, "Low", None),
+                        (WhiteBacklightLevel::High, "High", None),
+                        (WhiteBacklightLevel::Auto, "Auto", None),
+                    ];
+                    if let Some(lvl) = widgets::segmented_bar(ui, &opts, backend.white_level) {
+                        backend.send(BackendCmd::SetWhiteBacklight(lvl));
+                    }
+                },
+            );
+        }
+        WhiteEffectKind::MusicPulse => {
+            // Audio device picker
+            let cur_dev_id = backend.lighting_store.settings.audio_device_id.clone();
+            let selected_label = match cur_dev_id.as_deref() {
+                None => "Auto (System Default)".to_string(),
+                Some(id) => wf
+                    .audio_devices
+                    .iter()
+                    .find(|d| d.id == id)
+                    .map(|d| d.name.clone())
+                    .unwrap_or_else(|| "Selected Output".to_string()),
+            };
+            let mut next_dev: Option<Option<String>> = None;
+            ui.horizontal(|ui| {
+                label_col(ui, "Audio Source");
+                egui::ComboBox::from_id_salt("kestrel_white_audio_src")
+                    .width(260.0)
+                    .selected_text(selected_label)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(cur_dev_id.is_none(), "Auto (System Default)")
+                            .clicked()
+                            && cur_dev_id.is_some()
+                        {
+                            next_dev = Some(None);
+                        }
+                        for dev in &wf.audio_devices {
+                            let sel = cur_dev_id.as_deref() == Some(dev.id.as_str());
+                            if ui.selectable_label(sel, &dev.name).clicked() && !sel {
+                                next_dev = Some(Some(dev.id.clone()));
+                            }
+                        }
+                    });
+            });
+            if let Some(new_id) = next_dev {
+                let mut settings = backend.lighting_store.settings.clone();
+                settings.audio_device_id = new_id;
+                backend.send(BackendCmd::SetLightingSettings(settings));
+            }
+            ui.add_space(10.0);
+
+            // Live 4-band audio meter (shared visual component)
+            let dev_name = if wf.audio_device_name.is_empty() {
+                "Waiting for audio..."
+            } else {
+                wf.audio_device_name.as_str()
+            };
+            draw_audio_bars_panel(ui, wf.audio_bands, wf.audio_beat, dev_name);
+            ui.add_space(10.0);
+
+            ui.horizontal(|ui| {
+                label_col(ui, "Idle Base");
                 let opts = [
                     (WhiteBacklightLevel::Off, "Off", None),
                     (WhiteBacklightLevel::Low, "Low", None),
-                    (WhiteBacklightLevel::High, "High", None),
-                    (WhiteBacklightLevel::Auto, "Auto", None),
                 ];
-                if let Some(lvl) = widgets::segmented_bar(ui, &opts, backend.white_level) {
-                    backend.send(BackendCmd::SetWhiteBacklight(lvl));
+                let cur_base = if cfg.base_level == WhiteBacklightLevel::Off {
+                    WhiteBacklightLevel::Off
+                } else {
+                    WhiteBacklightLevel::Low
+                };
+                if let Some(b) = widgets::segmented_bar(ui, &opts, cur_base) {
+                    cfg.base_level = b;
+                    cfg_dirty = true;
                 }
-            },
-        );
+            });
+            ui.add_space(6.0);
+            slider_row(
+                ui,
+                "Sensitivity",
+                &mut cfg.music_sensitivity,
+                0.5..=2.5,
+                |v| format!("{v:.2}x"),
+                &mut cfg_dirty,
+            );
+            ui.add_space(4.0);
+            slider_row(
+                ui,
+                "Beat Threshold",
+                &mut cfg.beat_threshold,
+                0.20..=0.80,
+                |v| format!("{:.0}%", v * 100.0),
+                &mut cfg_dirty,
+            );
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new("Safe EC pacing caps hardware writes to ~9 Hz so bass kicks flash crisply without stressing firmware.")
+                    .font(theme::mono(10.0))
+                    .color(TEXT_MUTED),
+            );
+        }
+        WhiteEffectKind::Breathe => {
+            slider_row(
+                ui,
+                "Speed",
+                &mut cfg.speed,
+                0.3..=2.5,
+                |v| format!("{v:.1}x"),
+                &mut cfg_dirty,
+            );
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new("Smoothly cycles Off → Low → High → Low using discrete hardware brightness steps.")
+                    .font(theme::mono(10.0))
+                    .color(TEXT_MUTED),
+            );
+        }
+        WhiteEffectKind::ReactiveFlash => {
+            ui.horizontal(|ui| {
+                label_col(ui, "Idle Base");
+                let opts = [
+                    (WhiteBacklightLevel::Off, "Off", None),
+                    (WhiteBacklightLevel::Low, "Low", None),
+                ];
+                let cur_base = if cfg.base_level == WhiteBacklightLevel::Off {
+                    WhiteBacklightLevel::Off
+                } else {
+                    WhiteBacklightLevel::Low
+                };
+                if let Some(b) = widgets::segmented_bar(ui, &opts, cur_base) {
+                    cfg.base_level = b;
+                    cfg_dirty = true;
+                }
+            });
+            ui.add_space(6.0);
+            let mut hold = cfg.reactive_hold_ms as f32;
+            if slider_row_changed(ui, "Hold Duration", &mut hold, 150.0..=2000.0, |v| {
+                format!("{v:.0} ms")
+            }) {
+                cfg.reactive_hold_ms = hold.round() as u16;
+                cfg_dirty = true;
+            }
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new("Dims when idle and brightens to High the instant you type (never records keystrokes).")
+                    .font(theme::mono(10.0))
+                    .color(TEXT_MUTED),
+            );
+        }
+        WhiteEffectKind::ThermalPulse => {
+            let mut warn = cfg.thermal_warn_c as f32;
+            if slider_row_changed(ui, "High-Temp Trigger", &mut warn, 55.0..=95.0, |v| {
+                format!("{v:.0}°C")
+            }) {
+                cfg.thermal_warn_c = warn.round() as u8;
+                cfg_dirty = true;
+            }
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new("Stays calm at low temps, steps to High at the trigger temperature, and pulses if +10°C hotter.")
+                    .font(theme::mono(10.0))
+                    .color(TEXT_MUTED),
+            );
+        }
     });
+
+    if cfg_dirty {
+        backend.lighting_store.settings.white_fx = cfg.clone();
+        backend.send(BackendCmd::SetWhiteFxSettings(cfg));
+    }
 }
 
 fn show_rgb_lighting(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut LightingUiState) {
@@ -205,6 +447,7 @@ fn show_rgb_lighting(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut
                     );
                 }
             }
+            widgets::pill_badge(ui, tier.color_depth_label(), None);
             widgets::pill_badge(ui, tier.label(), Some(ACCENT_QUIET));
         });
         ui.add_space(10.0);
@@ -1557,6 +1800,18 @@ fn theme_row(ui: &mut egui::Ui, state: &mut LightingUiState, params: &mut Effect
     changed
 }
 
+fn draw_audio_bars_panel(ui: &mut egui::Ui, bands: [f32; 4], beat: f32, dev_name: &str) {
+    let band_color = |i: usize| -> Color32 {
+        match i {
+            0 => Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            1 => Color32::from_rgb(0xE2, 0xE5, 0xEC),
+            2 => Color32::from_rgb(0xC2, 0xC7, 0xD2),
+            _ => Color32::from_rgb(0x9A, 0xA0, 0xAD),
+        }
+    };
+    draw_audio_bars_colored(ui, bands, beat, dev_name, band_color);
+}
+
 fn draw_audio_mini_meter(ui: &mut egui::Ui, backend: &BackendClient, profile: &LightingProfile) {
     let frame = backend.lighting_frame.as_ref();
     let bands = frame.map(|f| f.audio_bands).unwrap_or([0.0; 4]);
@@ -1579,6 +1834,16 @@ fn draw_audio_mini_meter(ui: &mut egui::Ui, backend: &BackendClient, profile: &L
         };
         Color32::from_rgb(c.r, c.g, c.b)
     };
+    draw_audio_bars_colored(ui, bands, beat, dev_name, band_color);
+}
+
+fn draw_audio_bars_colored(
+    ui: &mut egui::Ui,
+    bands: [f32; 4],
+    beat: f32,
+    dev_name: &str,
+    band_color: impl Fn(usize) -> Color32,
+) {
 
     let avail_w = ui.available_width().max(320.0);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, 64.0), Sense::hover());
@@ -1894,6 +2159,19 @@ fn draw_events_and_automations_drawer(ui: &mut egui::Ui, backend: &mut BackendCl
                         } else {
                             LedCalibration::default()
                         };
+                        s_dirty = true;
+                    }
+                },
+            );
+            ui.add_space(4.0);
+
+            widgets::setting_row_w(
+                ui,
+                "Vivid Overdrive Boost",
+                "Pushes LED saturation & dynamic contrast harder for maximum 4-Zone / Per-Key punch",
+                64.0,
+                |ui| {
+                    if widgets::toggle_switch(ui, &mut settings.overdrive_boost).changed() {
                         s_dirty = true;
                     }
                 },

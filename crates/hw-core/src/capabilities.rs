@@ -316,6 +316,10 @@ pub struct HardwareCapabilities {
     pub gsync_switch: bool,
     pub refresh_rate_control: bool,
     pub has_discrete_gpu: bool,
+    #[serde(default)]
+    pub gpu_nvml_available: bool,
+    #[serde(default)]
+    pub gpu_tuning_supported: bool,
     pub win32_battery_present: bool,
     pub unsupported_reasons: Vec<FeatureNotice>,
 }

@@ -14,11 +14,12 @@ use chrono::Utc;
 use hw_core::{
     BatteryLightAction, BatteryProvider, ChargeMode, DeviceCapabilities, DiagnosticTestResult,
     DisplayConfig, DisplayHardwareProvider, EngineSettings, FanController, FanCurve, FanMode,
-    FanTier, GpuWorkingMode, HardwareCapabilities, KeyboardLightProvider, LightingLiveFrame,
-    LightingProfile, LightingStore, ProbeLogEntry, ProbeReport, RgbColor, ScheduledTaskStatus,
-    ServiceStatus, SmartKeyAction, SystemEventOverlayKind, TelemetrySnapshot, TelemetrySource,
-    ThermalControlTier, ThermalMode, ThermalModeEvent, ThermalProvider, ThinkPadChargeThresholds,
-    UtilityKeyEvent, WhiteBacklightLevel, WindowsPowerMode,
+    FanTier, GpuTuningCaps, GpuTuningProfile, GpuWorkingMode, HardwareCapabilities,
+    KeyboardLightProvider, KeyboardLightTier, LightingLiveFrame, LightingProfile, LightingStore,
+    ProbeLogEntry, ProbeReport, RgbColor, ScheduledTaskStatus, ServiceStatus, SmartKeyAction,
+    SystemEventOverlayKind, TelemetrySnapshot, TelemetrySource, ThermalControlTier, ThermalMode,
+    ThermalModeEvent, ThermalProvider, ThinkPadChargeThresholds, UtilityKeyEvent,
+    WhiteBacklightLevel, WhiteEffectSettings, WindowsPowerMode,
 };
 use hw_ec::{load_profiles_from_dir, match_profile, probe_pawnio, PawnIoEcFanController};
 use hw_energydrv::{
@@ -28,7 +29,8 @@ use hw_energydrv::{
 use hw_fan::{FanEngine, FanEngineStatus, ReadOnlyFanController};
 use hw_keyboard::{
     load_lighting_store, probe_lenovo_hid_controllers, save_lighting_store, spawn_volume_watcher,
-    LightingActorHandle, TelemetryInputs, UniversalKeyboardLightController,
+    LightingActorHandle, TelemetryInputs, UniversalKeyboardLightController, WhiteFxHandle,
+    WhiteFxLiveFrame,
 };
 use hw_power::{
     is_power_overlay_supported, load_power_rules, load_smart_key_action,
@@ -37,8 +39,9 @@ use hw_power::{
     WindowsPowerOverlayProvider,
 };
 use hw_wmi::{
-    build_lenovo_fan_table_from_bounds, is_fn_space_press, probe_gpu_topology, probe_smbios,
-    probe_wmi_capabilities, sample_telemetry_sync, spawn_brightness_watcher, spawn_fn_q_listener,
+    apply_nvml_tuning, build_lenovo_fan_table_from_bounds, is_fn_space_press,
+    probe_gpu_topology, probe_nvml_tuning_caps, probe_smbios, probe_wmi_capabilities,
+    reset_nvml_tuning, sample_telemetry_sync, spawn_brightness_watcher, spawn_fn_q_listener,
     spawn_utility_event_listener, ComWmiSession, FnQListenerHandle, TelemetryCapabilities,
     ThinkPadBiosProvider, UtilityListenerHandle, WmiBatteryProvider, WmiDisplayProvider,
     WmiFanController, WmiItsThermalProvider, WmiTelemetrySource, WmiThermalProvider,
@@ -88,6 +91,7 @@ pub enum BackendCmd {
     RefreshSystemLists,
     // Lighting
     SetWhiteBacklight(WhiteBacklightLevel),
+    SetWhiteFxSettings(WhiteEffectSettings),
     SelectLightingProfile(String),
     SaveLightingProfile(LightingProfile),
     SetLightingSettings(EngineSettings),
@@ -96,6 +100,11 @@ pub enum BackendCmd {
     CycleLightingSlot,
     StartLearnFnSpace,
     TriggerLightingOverlayTest(SystemEventOverlayKind),
+    // GPU Tuning / OC
+    RefreshGpuTuning,
+    ApplyGpuTuning(GpuTuningProfile),
+    ResetGpuTuning,
+    SaveGpuTuningDraft(GpuTuningProfile),
     // Diagnostics & Updates
     RefreshProbe,
     TestThermalMode,
@@ -146,6 +155,11 @@ pub enum BackendEvent {
     ToggleWindowRequested,
     LightingStoreUpdated(LightingStore),
     LightingFrame(LightingLiveFrame),
+    WhiteFxFrameUpdated(WhiteFxLiveFrame),
+    GpuTuningUpdated {
+        caps: GpuTuningCaps,
+        profile: GpuTuningProfile,
+    },
     LearnFnSpaceDeadline(Option<std::time::Instant>),
     WhiteLevelUpdated(WhiteBacklightLevel),
     DisplayUpdated(DisplayConfig),
@@ -172,6 +186,12 @@ pub struct BackendClient {
     pub fan_status: FanEngineStatus,
     pub lighting_store: LightingStore,
     pub lighting_frame: Option<LightingLiveFrame>,
+    pub white_fx_frame: WhiteFxLiveFrame,
+    pub gpu_tuning_caps: GpuTuningCaps,
+    pub gpu_tuning_profile: GpuTuningProfile,
+    pub gpu_core_clock_hist: VecDeque<f32>,
+    pub gpu_mem_clock_hist: VecDeque<f32>,
+    pub gpu_power_hist: VecDeque<f32>,
     pub learn_fn_space_until: Option<std::time::Instant>,
     pub white_level: WhiteBacklightLevel,
     pub power_rules: PowerRules,
@@ -236,6 +256,12 @@ impl BackendClient {
             },
             lighting_store: load_lighting_store(),
             lighting_frame: None,
+            white_fx_frame: WhiteFxLiveFrame::default(),
+            gpu_tuning_caps: GpuTuningCaps::default(),
+            gpu_tuning_profile: crate::tuning_store::load_tuning_profile(),
+            gpu_core_clock_hist: VecDeque::with_capacity(64),
+            gpu_mem_clock_hist: VecDeque::with_capacity(64),
+            gpu_power_hist: VecDeque::with_capacity(64),
             learn_fn_space_until: None,
             white_level: WhiteBacklightLevel::Off,
             power_rules: load_power_rules(),
@@ -352,6 +378,15 @@ impl BackendClient {
                     if let Some(w) = snap.battery.charge_rate_watts {
                         push_bounded(&mut self.bat_watt_hist, w, 60);
                     }
+                    if let Some(c) = snap.gpu_core_clock_mhz {
+                        push_bounded(&mut self.gpu_core_clock_hist, c as f32, 60);
+                    }
+                    if let Some(m) = snap.gpu_mem_clock_mhz {
+                        push_bounded(&mut self.gpu_mem_clock_hist, m as f32, 60);
+                    }
+                    if let Some(pw) = snap.gpu_power_watts {
+                        push_bounded(&mut self.gpu_power_hist, pw, 60);
+                    }
                     self.telemetry = Some(snap);
                 }
                 BackendEvent::FanStatus(fs) => self.fan_status = fs,
@@ -392,6 +427,14 @@ impl BackendClient {
                 BackendEvent::ToggleWindowRequested => toggle_window = true,
                 BackendEvent::LightingStoreUpdated(s) => self.lighting_store = s,
                 BackendEvent::LightingFrame(f) => self.lighting_frame = Some(f),
+                BackendEvent::WhiteFxFrameUpdated(wf) => {
+                    self.white_level = wf.active_level;
+                    self.white_fx_frame = wf;
+                }
+                BackendEvent::GpuTuningUpdated { caps, profile } => {
+                    self.gpu_tuning_caps = caps;
+                    self.gpu_tuning_profile = profile;
+                }
                 BackendEvent::LearnFnSpaceDeadline(d) => self.learn_fn_space_until = d,
                 BackendEvent::WhiteLevelUpdated(lvl) => self.white_level = lvl,
                 BackendEvent::DisplayUpdated(d) => self.display = d,
@@ -888,6 +931,8 @@ async fn probe_all() -> (ProbedSystem, LightingStore, WhiteBacklightLevel, Think
         gsync_switch: wmi_probe.supports_gsync,
         refresh_rate_control: display_modes.available_hz.len() > 1,
         has_discrete_gpu: gpu_topology.has_discrete_gpu,
+        gpu_nvml_available: gpu_topology.has_nvidia_nvml,
+        gpu_tuning_supported: gpu_topology.has_nvidia_nvml && gpu_topology.has_discrete_gpu,
         win32_battery_present: win32_bat.present,
         unsupported_reasons: Vec::new(),
     };
@@ -961,6 +1006,20 @@ fn run_backend_thread(
     let (mut sys, initial_store, white_level, tp_flags) = rt.block_on(probe_all());
 
     let store_state = Arc::new(RwLock::new(initial_store.clone()));
+    let white_fx_handle: Option<WhiteFxHandle> = if sys.report.device.lighting_tier
+        == KeyboardLightTier::WhiteBacklight
+    {
+        sys.white_backlight.clone().map(|prov| {
+            WhiteFxHandle::spawn(
+                prov,
+                initial_store.settings.white_fx.clone(),
+                initial_store.settings.audio_device_id.clone(),
+                rt_handle.clone(),
+            )
+        })
+    } else {
+        None
+    };
     let level_flag = Arc::new(AtomicBool::new(initial_store.settings.events.level_preview));
     let smart_key = Arc::new(RwLock::new(load_smart_key_action()));
     let power_rules = Arc::new(RwLock::new(load_power_rules()));
@@ -1281,6 +1340,49 @@ fn run_backend_thread(
         }
     });
 
+    // Forward single-lit white FX live frames (audio bars, beat LED, current step) to UI.
+    if let Some(ref wf) = white_fx_handle {
+        let wf_poll = wf.clone();
+        let tx_wf = evt_tx.clone();
+        let ctx_wf = ctx.clone();
+        let vis_wf = Arc::clone(&ui_visible);
+        let mut last_sent_lvl = WhiteBacklightLevel::Off;
+        let mut last_sent_beat = 0.0f32;
+        rt_handle.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(80)).await;
+                if !vis_wf.load(Ordering::Relaxed) {
+                    continue;
+                }
+                let f = wf_poll.latest_frame();
+                if f.active_level != last_sent_lvl
+                    || (f.audio_beat - last_sent_beat).abs() > 0.03
+                    || f.audio_bands.iter().any(|&b| b > 0.02)
+                {
+                    last_sent_lvl = f.active_level;
+                    last_sent_beat = f.audio_beat;
+                    let _ = tx_wf.send(BackendEvent::WhiteFxFrameUpdated(f));
+                    ctx_wf.request_repaint();
+                }
+            }
+        });
+    }
+
+    // Initial zero-wake GPU tuning probe + optional saved profile load.
+    let gpu_tuning_profile_shared = Arc::new(RwLock::new(crate::tuning_store::load_tuning_profile()));
+    {
+        let caps = tokio::task::block_in_place(probe_nvml_tuning_caps);
+        let prof = gpu_tuning_profile_shared.read().clone().sanitized(Some(&caps));
+        if prof.apply_on_launch && !caps.gpu_sleeping && caps.nvml_present {
+            let _ = apply_nvml_tuning(&prof);
+        }
+        emit(
+            &evt_tx,
+            &ctx,
+            BackendEvent::GpuTuningUpdated { caps, profile: prof },
+        );
+    }
+
     // Initial display/service/task snapshots.
     let mut init_display = rt.block_on(sys.display.get_display_config()).unwrap_or_default();
     init_display.current_refresh_hz = sys.report.device.display_modes.current_hz;
@@ -1366,6 +1468,7 @@ fn run_backend_thread(
     let bat_prov = sys.battery.clone();
     let th_tel = Arc::clone(&sys.thermal);
     let actor_tel = sys.lighting_actor.clone();
+    let wf_tel = white_fx_handle.clone();
     let store_tel = Arc::clone(&store_state);
     let fan_tel = Arc::clone(&fan_engine);
     let vis_tel = Arc::clone(&ui_visible);
@@ -1397,6 +1500,11 @@ fn run_backend_thread(
                         gpu_sleeping: false,
                         cpu_freq_mhz: None,
                         gpu_power_watts: None,
+                        gpu_core_clock_mhz: None,
+                        gpu_mem_clock_mhz: None,
+                        gpu_util_pct: None,
+                        gpu_vram_used_mb: None,
+                        gpu_vram_total_mb: None,
                         fan_rpms: Vec::new(),
                         fan_max_rpm: None,
                         thermal_mode: ThermalMode::Balanced,
@@ -1464,12 +1572,16 @@ fn run_backend_thread(
 
                 notify_ac_state_change(snap.battery.ac_connected);
                 let cpu_c = snap.cpu_temp_c.unwrap_or(45.0);
+                let max_c = snap.gpu_temp_c.map_or(cpu_c, |g| cpu_c.max(g));
                 actor_tel.update_telemetry(TelemetryInputs {
                     cpu_temp_c: cpu_c,
                     gpu_temp_c: snap.gpu_temp_c.unwrap_or(cpu_c),
                     battery_pct: snap.battery.charge_pct.unwrap_or(80),
                     ac_connected: snap.battery.ac_connected,
                 });
+                if let Some(ref wf) = wf_tel {
+                    wf.update_temp(max_c);
+                }
 
                 let fan_status = rt_tel.block_on(
                     fan_tel.process_sample(&snap, started_at.elapsed().as_millis() as u64),
@@ -1919,12 +2031,36 @@ fn run_backend_thread(
                 emit(&evt_tx, &ctx, BackendEvent::AutostartUpdated(is_autostart_enabled()));
             }
             BackendCmd::SetWhiteBacklight(level) => {
-                if let Some(ref fb) = sys.white_backlight {
+                if let Some(ref wf) = white_fx_handle {
+                    let mut cfg = store_state.write().settings.white_fx.clone();
+                    cfg.base_level = level;
+                    cfg.effect = hw_core::WhiteEffectKind::Static;
+                    {
+                        let mut st = store_state.write();
+                        st.settings.white_fx = cfg.clone();
+                        let _ = save_lighting_store(&st);
+                    }
+                    wf.set_config(cfg);
+                    emit(&evt_tx, &ctx, BackendEvent::WhiteLevelUpdated(level));
+                } else if let Some(ref fb) = sys.white_backlight {
                     match rt.block_on(fb.set_white_level(level)) {
                         Ok(()) => emit(&evt_tx, &ctx, BackendEvent::WhiteLevelUpdated(level)),
                         Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e.to_string())),
                     }
                 }
+            }
+            BackendCmd::SetWhiteFxSettings(cfg) => {
+                let copy = {
+                    let mut st = store_state.write();
+                    st.settings.white_fx = cfg.clone();
+                    st.clone()
+                };
+                if let Some(ref wf) = white_fx_handle {
+                    wf.set_config(cfg);
+                }
+                pending_lighting_save =
+                    Some(std::time::Instant::now() + Duration::from_millis(350));
+                emit(&evt_tx, &ctx, BackendEvent::LightingStoreUpdated(copy));
             }
             BackendCmd::SelectLightingProfile(id) => {
                 let (copy, active) = {
@@ -1953,6 +2089,9 @@ fn run_backend_thread(
                     let _ = save_lighting_store(&st);
                     st.clone()
                 };
+                if let Some(ref wf) = white_fx_handle {
+                    wf.set_audio_device(settings.audio_device_id.clone());
+                }
                 sys.lighting_actor.set_settings(settings);
                 emit(&evt_tx, &ctx, BackendEvent::LightingStoreUpdated(copy));
             }
@@ -2007,6 +2146,65 @@ fn run_backend_thread(
                 };
                 sys.lighting_actor.trigger_overlay(kind, accent, 0.72, true);
             }
+            BackendCmd::RefreshGpuTuning => {
+                let caps = probe_nvml_tuning_caps();
+                let prof = gpu_tuning_profile_shared.read().clone().sanitized(Some(&caps));
+                emit(
+                    &evt_tx,
+                    &ctx,
+                    BackendEvent::GpuTuningUpdated { caps, profile: prof },
+                );
+            }
+            BackendCmd::SaveGpuTuningDraft(profile) => {
+                let caps = probe_nvml_tuning_caps();
+                let safe = profile.sanitized(Some(&caps));
+                *gpu_tuning_profile_shared.write() = safe.clone();
+                let _ = crate::tuning_store::save_tuning_profile(&safe);
+                emit(
+                    &evt_tx,
+                    &ctx,
+                    BackendEvent::GpuTuningUpdated { caps, profile: safe },
+                );
+            }
+            BackendCmd::ApplyGpuTuning(profile) => {
+                let caps = probe_nvml_tuning_caps();
+                let safe = profile.sanitized(Some(&caps));
+                match apply_nvml_tuning(&safe) {
+                    Ok(msg) => {
+                        *gpu_tuning_profile_shared.write() = safe.clone();
+                        let _ = crate::tuning_store::save_tuning_profile(&safe);
+                        let refreshed = probe_nvml_tuning_caps();
+                        emit(
+                            &evt_tx,
+                            &ctx,
+                            BackendEvent::GpuTuningUpdated {
+                                caps: refreshed,
+                                profile: safe,
+                            },
+                        );
+                        emit(&evt_tx, &ctx, BackendEvent::Info(msg));
+                    }
+                    Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e)),
+                }
+            }
+            BackendCmd::ResetGpuTuning => match reset_nvml_tuning() {
+                Ok(msg) => {
+                    let stock = GpuTuningProfile::stock();
+                    *gpu_tuning_profile_shared.write() = stock.clone();
+                    let _ = crate::tuning_store::save_tuning_profile(&stock);
+                    let refreshed = probe_nvml_tuning_caps();
+                    emit(
+                        &evt_tx,
+                        &ctx,
+                        BackendEvent::GpuTuningUpdated {
+                            caps: refreshed,
+                            profile: stock,
+                        },
+                    );
+                    emit(&evt_tx, &ctx, BackendEvent::Info(msg));
+                }
+                Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e)),
+            },
             BackendCmd::RefreshProbe => {
                 let (fresh, _, _, _) = rt.block_on(probe_all());
                 if let Ok(d) = rt.block_on(fresh.display.get_display_config()) {
@@ -2118,6 +2316,9 @@ fn run_backend_thread(
                     let _ = save_lighting_store(&st);
                 }
                 fan_engine.stop();
+                if let Some(ref wf) = white_fx_handle {
+                    wf.shutdown();
+                }
                 sys.lighting_actor.shutdown();
                 restore_bios_auto_blocking(&sys.fan);
                 if let Some(done_tx) = ack {
@@ -2129,6 +2330,9 @@ fn run_backend_thread(
     }
 
     fan_engine.stop();
+    if let Some(ref wf) = white_fx_handle {
+        wf.shutdown();
+    }
     sys.lighting_actor.shutdown();
     restore_bios_auto_blocking(&sys.fan);
 }

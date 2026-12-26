@@ -10,6 +10,7 @@ pub mod lighting;
 pub mod process;
 pub mod telemetry;
 pub mod thermal;
+pub mod tuning;
 
 pub use battery::{
     BatteryProvider, BatteryTelemetry, ChargeMode, ThinkPadChargeThresholds,
@@ -33,7 +34,7 @@ pub use lighting::{
     KeyboardLightProvider, KeyboardLightTier, LedCalibration, LightingAutomations, LightingEffect,
     LightingLiveFrame, LightingProfile, LightingState, LightingStore, MusicMode, NativeMode,
     ReactiveStyle, RgbColor, SmartTriggerSettings, SystemEventOverlayKind, ThermalSource,
-    WaveDirection, WhiteBacklightLevel,
+    WaveDirection, WhiteBacklightLevel, WhiteEffectKind, WhiteEffectSettings,
 };
 pub use process::{silent_command, silent_system_command, system32_dir};
 pub use telemetry::{RawSensorProbe, TelemetrySnapshot, TelemetrySource};
@@ -41,3 +42,4 @@ pub use thermal::{
     SmartKeyAction, ThermalMode, ThermalModeEvent, ThermalProvider, UtilityKeyEvent,
     WindowsPowerMode,
 };
+pub use tuning::{GpuTuningCaps, GpuTuningPreset, GpuTuningProfile};

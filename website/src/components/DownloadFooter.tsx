@@ -36,9 +36,11 @@ export function DownloadFooter() {
         </div>
 
         <div className="relative z-10 w-full max-w-2xl">
+          <div
+            aria-hidden="true"
+            className="slow-spin pointer-events-none absolute -inset-8 rounded-full border border-dashed border-white/[0.08]"
+          />
           <GlassPanel
-            maxTilt={5}
-            lift={1.018}
             className="glass-slab flex w-full flex-col items-center rounded-[36px] px-6 py-16 text-center sm:px-14"
           >
             <p className="font-mono-tech text-[10px] uppercase tracking-[0.26em] text-white/60">
@@ -62,10 +64,10 @@ export function DownloadFooter() {
 
             <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
               <MagneticButton href={SETUP_DOWNLOAD_URL} variant="solid">
-                Setup · 6.16 MB
+                Setup · 6.19 MB
               </MagneticButton>
               <MagneticButton href={PORTABLE_DOWNLOAD_URL} variant="outline">
-                Portable · 12.42 MB
+                Portable · 12.56 MB
               </MagneticButton>
             </div>
 
@@ -83,7 +85,7 @@ export function DownloadFooter() {
 
       <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-6 pb-10 pt-2 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/50">
         <div className="flex items-center gap-3">
-          <span>v0.1.4</span>
+          <span>v0.1.5</span>
           <span>·</span>
           <span>
             Made by{' '}

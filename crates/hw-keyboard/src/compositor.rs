@@ -489,7 +489,22 @@ impl LightingCompositor {
         } else {
             (self.current_brightness * self.idle_dim_factor).max(0.65)
         };
-        let gamma = self.settings.perceptual_gamma;
+
+        // Optional Vivid / Overdrive Limit Push: boosts saturation and lowers gamma curve slightly
+        // so 4-Zone / Per-Key / LampArray LEDs hit maximum perceived punch without clipping hues.
+        if self.settings.overdrive_boost {
+            for y in 0..CANVAS_H {
+                for x in 0..CANVAS_W {
+                    let px = composed.get(x, y).boost_saturation(1.28);
+                    composed.set(x, y, px);
+                }
+            }
+        }
+        let gamma = if self.settings.overdrive_boost {
+            (self.settings.perceptual_gamma - 0.35).max(1.15)
+        } else {
+            self.settings.perceptual_gamma
+        };
         let cal = self.settings.calibration;
         let sigma = if self.active_profile.effect == EffectKind::ScreenSync {
             3.2
