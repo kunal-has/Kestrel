@@ -61,7 +61,7 @@ export function ScrollProgress() {
           <a
             href={REPO_URL}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="hidden text-[11px] uppercase tracking-[0.14em] text-white/60 transition-colors hover:text-white sm:inline"
           >
             GitHub
