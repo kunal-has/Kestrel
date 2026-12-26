@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useInView } from 'framer-motion';
-import { LIGHTING_EFFECTS, RGB_THEMES } from '../data/kestrelData';
-import { GlassPanel } from './GlassPanel';
+import { LIGHTING_EFFECTS, RGB_THEMES, type RgbTheme } from '../data/kestrelData';
 
 const KEY_ROWS = [
   ['ESC', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'DEL'],
@@ -12,86 +11,338 @@ const KEY_ROWS = [
   ['CTRL', 'FN', 'WIN', 'ALT', 'SPACE', 'ALT', '←', '↓', '↑', '→'],
 ];
 
-interface KeyRipple {
+interface KeyBox {
   r: number;
   c: number;
+  totalCols: number;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+}
+
+interface Ripple {
+  cx: number;
+  cy: number;
   startedAt: number;
 }
 
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function lerpRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  return [
+    (a[0] + (b[0] - a[0]) * t) | 0,
+    (a[1] + (b[1] - a[1]) * t) | 0,
+    (a[2] + (b[2] - a[2]) * t) | 0,
+  ];
+}
+
+function samplePalette(palette: [number, number, number][], pos: number): [number, number, number] {
+  const len = palette.length;
+  if (len === 1) return palette[0];
+  const wrapped = ((pos % len) + len) % len;
+  const i0 = Math.floor(wrapped);
+  const i1 = (i0 + 1) % len;
+  return lerpRgb(palette[i0], palette[i1], wrapped - i0);
+}
+
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+const FIRE_PALETTE: [number, number, number][] = [
+  hexToRgb('#6B0F1A'),
+  hexToRgb('#C81D25'),
+  hexToRgb('#F25757'),
+  hexToRgb('#F5A828'),
+];
+
+const THERMAL_PALETTE: [number, number, number][] = [
+  hexToRgb('#5294FF'),
+  hexToRgb('#38D9F0'),
+  hexToRgb('#F5A828'),
+  hexToRgb('#F25757'),
+];
+
 export function LightingLab() {
   const sectionRef = useRef<HTMLElement>(null);
-  const inView = useInView(sectionRef, { amount: 0.15 });
-  const [theme, setTheme] = useState(RGB_THEMES[1]);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const inView = useInView(sectionRef, { amount: 0.08 });
+  const [theme, setTheme] = useState<RgbTheme>(RGB_THEMES[1]);
   const [effect, setEffect] = useState('Wave');
-  const [tick, setTick] = useState(0);
-  const [hoveredKey, setHoveredKey] = useState<{ r: number; c: number } | null>(null);
-  const [ripple, setRipple] = useState<KeyRipple | null>(null);
+
+  const themeRef = useRef(theme);
+  const effectRef = useRef(effect);
+  const inViewRef = useRef(inView);
+  themeRef.current = theme;
+  effectRef.current = effect;
+  inViewRef.current = inView;
 
   useEffect(() => {
-    if (!inView) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
+
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || (effect === 'Static' && !ripple)) return;
-    const id = window.setInterval(() => {
-      setTick((t) => t + 1);
-      setRipple((prev) => (prev && Date.now() - prev.startedAt > 850 ? null : prev));
-    }, 125);
-    return () => window.clearInterval(id);
-  }, [inView, effect, ripple]);
+    let width = 0;
+    let height = 0;
+    let keys: KeyBox[] = [];
+    let rect: DOMRect | null = null;
+    let rafId = 0;
+    let time = 0;
+    let lastTs = 0;
 
-  function getKeyState(r: number, c: number, totalCols: number) {
-    const colors = theme.colors;
-    const zoneIdx = Math.min(3, Math.floor((c / totalCols) * 4));
-    let color = colors[zoneIdx % colors.length];
-    let opacity = 0.72;
+    const pointer = { x: -999, y: -999, active: false };
+    const ripples: Ripple[] = [];
 
-    if (effect === 'Breathe') {
-      color = colors[Math.floor(tick / 12) % colors.length];
-      opacity = 0.25 + 0.75 * Math.abs(Math.sin(tick * 0.2));
-    } else if (effect === 'Comet') {
-      const head = tick % totalCols;
-      const d = Math.abs(c - head);
-      color = d <= 2 ? colors[d % colors.length] : '#1c1f28';
-      opacity = d <= 2 ? 1 - d * 0.22 : 0.35;
-    } else if (effect === 'Music Sync') {
-      const pulse = Math.abs(Math.sin(tick * 0.5 + zoneIdx * 1.4));
-      color = colors[zoneIdx % colors.length];
-      opacity = 0.2 + pulse * 0.8;
-    } else if (effect === 'Wave' || effect === 'Aurora' || effect === 'Screen Sync') {
-      color = colors[(zoneIdx + Math.floor(tick / 3)) % colors.length];
-      opacity = 0.45 + 0.45 * Math.abs(Math.sin(tick * 0.28 + c * 0.45));
-    } else if (effect === 'Fire / Ember') {
-      const fire = ['#6B0F1A', '#C81D25', '#F25757', '#F5A828'];
-      color = fire[(r + c + tick) % fire.length];
-      opacity = 0.65;
-    } else if (effect === 'Starlight') {
-      opacity = (r * 7 + c * 13 + tick) % 10 === 0 ? 1 : 0.22;
-    } else if (effect === 'Thermal') {
-      color = ['#5294FF', '#38D9F0', '#F5A828', '#F25757'][zoneIdx];
-      opacity = 0.75;
+    function buildLayout(w: number, h: number) {
+      const gapX = 6;
+      const gapY = 7;
+      const rows = KEY_ROWS.length;
+      const keyH = Math.floor((h - gapY * (rows - 1)) / rows);
+      const list: KeyBox[] = [];
+
+      for (let r = 0; r < rows; r++) {
+        const row = KEY_ROWS[r];
+        const weights = row.map((k) =>
+          k === 'SPACE'
+            ? 4.6
+            : ['BKSP', 'TAB', 'CAPS', 'ENTER', 'SHIFT'].includes(k)
+              ? 1.65
+              : 1.0
+        );
+        const totalWeight = weights.reduce((a, b) => a + b, 0);
+        const usableW = w - gapX * (row.length - 1);
+        let x = 0;
+        const y = r * (keyH + gapY);
+
+        for (let c = 0; c < row.length; c++) {
+          const kw = (weights[c] / totalWeight) * usableW;
+          list.push({
+            r,
+            c,
+            totalCols: row.length,
+            label: row[c],
+            x,
+            y,
+            w: kw,
+            h: keyH,
+            cx: x + kw * 0.5,
+            cy: y + keyH * 0.5,
+          });
+          x += kw + gapX;
+        }
+      }
+      keys = list;
     }
 
-    if (hoveredKey) {
-      const hd = Math.hypot(hoveredKey.r - r, hoveredKey.c - c);
-      if (hd < 1.2) {
-        color = '#FFFFFF';
-        opacity = 1;
-      } else if (hd < 2.4) {
-        color = colors[colors.length - 1];
-        opacity = 0.9;
+    function resize() {
+      const parent = canvas!.parentElement;
+      if (!parent) return;
+      width = Math.max(600, parent.clientWidth);
+      height = 266;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas!.width = Math.floor(width * dpr);
+      canvas!.height = Math.floor(height * dpr);
+      canvas!.style.width = `${width}px`;
+      canvas!.style.height = `${height}px`;
+      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildLayout(width, height);
+      rect = canvas!.getBoundingClientRect();
+    }
+
+    function onEnter() {
+      rect = canvas!.getBoundingClientRect();
+      pointer.active = true;
+    }
+
+    function onMove(e: PointerEvent) {
+      if (!rect) rect = canvas!.getBoundingClientRect();
+      pointer.x = e.clientX - rect.left;
+      pointer.y = e.clientY - rect.top;
+      pointer.active = true;
+    }
+
+    function onLeave() {
+      pointer.active = false;
+      pointer.x = -999;
+      pointer.y = -999;
+    }
+
+    function onDown(e: PointerEvent) {
+      rect = canvas!.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      ripples.push({ cx: x, cy: y, startedAt: performance.now() });
+      if (ripples.length > 4) ripples.shift();
+    }
+
+    function draw(ts: number) {
+      rafId = requestAnimationFrame(draw);
+      if (!inViewRef.current) return;
+
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+      if (!reduced) time += dt;
+
+      const now = performance.now();
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        if (now - ripples[i].startedAt > 950) ripples.splice(i, 1);
+      }
+
+      const palette = themeRef.current.colors.map(hexToRgb);
+      const ef = effectRef.current;
+
+      ctx!.clearRect(0, 0, width, height);
+      ctx!.font = '500 10px "JetBrains Mono", monospace';
+      ctx!.textAlign = 'center';
+      ctx!.textBaseline = 'middle';
+
+      const hoverR2 = 120 * 120;
+
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const nx = k.cx / width;
+        const zoneIdx = Math.min(3, Math.floor(nx * 4));
+        let rgb: [number, number, number] = palette[zoneIdx % palette.length];
+        let level = 0.68;
+
+        if (ef === 'Static' || ef === 'Hardware Native') {
+          rgb = samplePalette(palette, nx * palette.length);
+          level = 0.72;
+        } else if (ef === 'Breathe') {
+          rgb = samplePalette(palette, time * 0.25);
+          level = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(time * 2.1));
+        } else if (ef === 'Comet') {
+          const headX = ((time * 0.65) % 1.25 - 0.12) * width;
+          const dist = headX - k.cx;
+          if (dist >= -24 && dist < 210) {
+            const falloff = Math.max(0, 1 - Math.abs(dist) / 210);
+            rgb = samplePalette(palette, (1 - falloff) * palette.length);
+            level = 0.18 + falloff * falloff * 0.82;
+          } else {
+            rgb = [32, 36, 48];
+            level = 0.28;
+          }
+        } else if (ef === 'Music Sync') {
+          const beat =
+            Math.pow(0.5 + 0.5 * Math.sin(time * 5.2 + zoneIdx * 1.35), 1.8) *
+            (0.65 + 0.35 * Math.sin(time * 2.3 + k.r * 0.4));
+          rgb = palette[zoneIdx % palette.length];
+          level = 0.16 + beat * 0.84;
+        } else if (ef === 'Wave' || ef === 'Aurora' || ef === 'Screen Sync') {
+          const speed = ef === 'Aurora' ? 0.55 : 0.95;
+          rgb = samplePalette(palette, nx * palette.length - time * speed);
+          level = 0.42 + 0.52 * (0.5 + 0.5 * Math.sin(nx * 6.0 - time * 2.8 + k.r * 0.35));
+        } else if (ef === 'Fire / Ember') {
+          const n = 0.5 + 0.5 * Math.sin(k.c * 1.7 + time * 4.8 + Math.cos(k.r * 2.3 - time * 3.1));
+          rgb = samplePalette(FIRE_PALETTE, n * FIRE_PALETTE.length);
+          level = 0.4 + n * 0.58;
+        } else if (ef === 'Starlight') {
+          const tw = Math.pow(0.5 + 0.5 * Math.sin(time * 3.2 + k.r * 13.7 + k.c * 29.3), 8);
+          rgb = samplePalette(palette, nx * palette.length);
+          level = 0.18 + tw * 0.82;
+        } else if (ef === 'Thermal') {
+          rgb = samplePalette(THERMAL_PALETTE, nx * 3.0);
+          level = 0.72;
+        } else if (ef === 'Reactive') {
+          rgb = samplePalette(palette, nx * palette.length);
+          level = 0.16;
+        }
+
+        // Smooth cursor hover bloom (zero React state!)
+        let whiteMix = 0;
+        if (pointer.active) {
+          const dx = k.cx - pointer.x;
+          const dy = k.cy - pointer.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < hoverR2) {
+            const h = 1 - Math.sqrt(d2) / 120;
+            whiteMix = Math.max(whiteMix, h * h);
+            level = Math.max(level, 0.35 + h * 0.65);
+          }
+        }
+
+        // Smooth 60 FPS click shockwave ripple
+        for (let rIdx = 0; rIdx < ripples.length; rIdx++) {
+          const rp = ripples[rIdx];
+          const elapsed = (now - rp.startedAt) / 1000;
+          const waveR = elapsed * 540;
+          const d = Math.hypot(k.cx - rp.cx, k.cy - rp.cy);
+          const band = Math.abs(d - waveR);
+          if (band < 68) {
+            const str = (1 - band / 68) * Math.max(0, 1 - elapsed / 0.95);
+            whiteMix = Math.max(whiteMix, str);
+            level = Math.max(level, str);
+          }
+        }
+
+        if (whiteMix > 0.01) {
+          rgb = lerpRgb(rgb, [255, 255, 255], whiteMix);
+        }
+
+        const bgAlpha = 0.08 + level * 0.26;
+        const borderAlpha = 0.16 + level * 0.62;
+        const textAlpha = 0.45 + level * 0.55;
+
+        roundRectPath(ctx!, k.x, k.y, k.w, k.h, 11);
+        ctx!.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${bgAlpha.toFixed(2)})`;
+        ctx!.fill();
+        ctx!.lineWidth = 1;
+        ctx!.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${borderAlpha.toFixed(2)})`;
+        ctx!.stroke();
+
+        ctx!.fillStyle = `rgba(255,255,255,${textAlpha.toFixed(2)})`;
+        ctx!.fillText(k.label, k.cx, k.cy + 0.5);
       }
     }
 
-    if (ripple) {
-      const elapsed = (Date.now() - ripple.startedAt) / 1000;
-      const band = Math.abs(Math.hypot(ripple.r - r, ripple.c - c) - elapsed * 13);
-      if (band < 1.5) {
-        color = '#FFFFFF';
-        opacity = Math.max(opacity, 1 - elapsed);
-      }
-    }
+    resize();
+    rafId = requestAnimationFrame(draw);
 
-    return { color, opacity };
-  }
+    window.addEventListener('resize', resize, { passive: true });
+    canvas.addEventListener('pointerenter', onEnter, { passive: true });
+    canvas.addEventListener('pointermove', onMove, { passive: true });
+    canvas.addEventListener('pointerleave', onLeave, { passive: true });
+    canvas.addEventListener('pointerdown', onDown, { passive: true });
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('pointerenter', onEnter);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('pointerdown', onDown);
+    };
+  }, []);
 
   return (
     <section
@@ -120,42 +371,16 @@ export function LightingLab() {
           </span>
         </motion.div>
 
-        <GlassPanel maxTilt={2.8} lift={1.01} className="glass-slab overflow-x-auto rounded-[32px] p-6 sm:p-10">
-          <div onMouseLeave={() => setHoveredKey(null)} className="min-w-[640px] space-y-2">
-            {KEY_ROWS.map((row, r) => (
-              <div key={r} className="flex gap-1.5">
-                {row.map((key, c) => {
-                  const { color, opacity } = getKeyState(r, c, row.length);
-                  const isSpace = key === 'SPACE';
-                  const isWide = ['BKSP', 'TAB', 'CAPS', 'ENTER', 'SHIFT'].includes(key);
-                  return (
-                    <button
-                      key={`${r}-${c}-${key}`}
-                      type="button"
-                      onMouseEnter={() => setHoveredKey({ r, c })}
-                      onClick={() => setRipple({ r, c, startedAt: Date.now() })}
-                      aria-label={`Key ${key}`}
-                      className={`flex h-9 items-center justify-center rounded-xl border font-mono-tech text-[10px] transition-[background-color,border-color,color,transform] duration-150 active:scale-95 ${
-                        isSpace ? 'flex-[4.5]' : isWide ? 'flex-[1.65]' : 'flex-1'
-                      }`}
-                      style={{
-                        backgroundColor: `${color}${Math.round(opacity * 68)
-                          .toString(16)
-                          .padStart(2, '0')}`,
-                        borderColor: `${color}${Math.round(opacity * 175)
-                          .toString(16)
-                          .padStart(2, '0')}`,
-                        color: opacity > 0.72 ? '#FFFFFF' : 'rgba(255,255,255,0.58)',
-                      }}
-                    >
-                      {key}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
+        {/* Rock-solid frosted glass slab (no 3D tilt fighting cursor key-clicks) */}
+        <div className="glass-slab overflow-x-auto rounded-[32px] p-6 sm:p-10">
+          <div className="min-w-[600px]">
+            <canvas
+              ref={canvasRef}
+              aria-label="Interactive 60 Hz RGB keyboard preview"
+              className="block cursor-pointer touch-pan-y"
+            />
           </div>
-        </GlassPanel>
+        </div>
 
         <div className="mt-7 flex flex-col items-center gap-4 lg:flex-row lg:justify-between">
           <div className="glass-pill flex flex-wrap justify-center gap-1 rounded-full p-1.5">
@@ -197,7 +422,9 @@ export function LightingLab() {
               >
                 <span
                   className="h-full w-full rounded-full"
-                  style={{ background: `linear-gradient(135deg, ${t.colors[0]}, ${t.colors[t.colors.length - 1]})` }}
+                  style={{
+                    background: `linear-gradient(135deg, ${t.colors[0]}, ${t.colors[t.colors.length - 1]})`,
+                  }}
                 />
               </button>
             ))}
