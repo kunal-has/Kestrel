@@ -62,10 +62,10 @@ export function DownloadFooter() {
 
             <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
               <MagneticButton href={SETUP_DOWNLOAD_URL} variant="solid">
-                Setup · 6.17 MB
+                Setup · 6.16 MB
               </MagneticButton>
               <MagneticButton href={PORTABLE_DOWNLOAD_URL} variant="outline">
-                Portable · 12.47 MB
+                Portable · 12.42 MB
               </MagneticButton>
             </div>
 
@@ -83,7 +83,7 @@ export function DownloadFooter() {
 
       <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-6 pb-10 pt-2 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/50">
         <div className="flex items-center gap-3">
-          <span>v0.1.3</span>
+          <span>v0.1.4</span>
           <span>·</span>
           <span>
             Made by{' '}

@@ -1,26 +1,25 @@
-//! Architectural desktop shell:
-//! - 52px slim left vertical icon rail (metallic Kestrel emblem + grouped crisp icons)
-//! - 44px top header bar (Doto title, 1-click Thermal Mode switcher, frameless window controls)
-//! - 26px bottom keyboard-shortcut strip (`Ctrl+1..6` inverted keycaps + live telemetry summary)
-//! - Zero-bloat DX12 LowPower repaint pacing (`0 Hz` hidden in tray, automatic working-set trim).
+//! Website-inspired Liquid-Glass Obsidian desktop shell:
+//! - Centered floating frosted-glass pill navbar (`KESTREL` emblem + tab pills + window controls)
+//! - Soft zero-cost ambient silk light backdrop painted behind all translucent glass slabs
+//! - Silent `Ctrl+1..6` keyboard shortcuts (no cluttered terminal footer bar)
+//! - Same DX12 LowPower repaint pacing (`0 Hz` hidden in tray, automatic working-set trim).
 
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, Key, Pos2, Rect, Sense, Stroke, Vec2, ViewportCommand,
 };
-use hw_core::{KeyboardLightTier, ThermalMode};
+use hw_core::KeyboardLightTier;
 
 use crate::backend::{BackendClient, BackendCmd};
 use crate::system;
 use crate::theme::{
-    self, ACCENT_CUSTOM, ACCENT_OK, ACCENT_PERF, BG_ELEVATED, BG_HOVER, BG_INSET, BG_RAIL,
-    BG_SHELL, BORDER_HAIRLINE, BORDER_PILL, BORDER_SHELL, BORDER_STRONG, SURFACE_LIGHT,
-    SURFACE_LIGHT_HOVER, TEXT_MUTED, TEXT_ON_LIGHT, TEXT_PRIMARY, TEXT_SECONDARY,
+    self, ACCENT_CUSTOM, ACCENT_OK, ACCENT_PERF, BG_CARD_ALT, BG_HOVER, BG_INSET, BG_SHELL,
+    BORDER_PILL, BORDER_SHELL, BORDER_STRONG, SURFACE_LIGHT, SURFACE_LIGHT_HOVER,
+    TEXT_ON_LIGHT, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use crate::tray::{TrayAction, TrayHandle};
 use crate::updater::{UpdateStatus, CURRENT_VERSION};
-use crate::views::overview::fmt_thousands;
 use crate::views::{self, LightingUiState, ThermalUiState};
 use crate::widgets::{self, IconKind};
 
@@ -35,36 +34,14 @@ pub enum NavTab {
 }
 
 impl NavTab {
-    fn title(self) -> &'static str {
+    fn label(self) -> &'static str {
         match self {
             Self::Overview => "Overview",
-            Self::Thermal => "Thermal & Fans",
-            Self::Lighting => "Lighting Studio",
-            Self::Power => "Power & Battery",
-            Self::Hardware => "Hardware & Display",
+            Self::Thermal => "Thermal",
+            Self::Lighting => "Lighting",
+            Self::Power => "Power",
+            Self::Hardware => "Hardware",
             Self::Diagnostics => "Diagnostics",
-        }
-    }
-
-    fn short_label(self) -> &'static str {
-        match self {
-            Self::Overview => "OVERVIEW",
-            Self::Thermal => "THERMAL",
-            Self::Lighting => "LIGHTING",
-            Self::Power => "POWER",
-            Self::Hardware => "HARDWARE",
-            Self::Diagnostics => "DIAG",
-        }
-    }
-
-    fn icon(self) -> IconKind {
-        match self {
-            Self::Overview => IconKind::Overview,
-            Self::Thermal => IconKind::Thermal,
-            Self::Lighting => IconKind::Lighting,
-            Self::Power => IconKind::Power,
-            Self::Hardware => IconKind::Hardware,
-            Self::Diagnostics => IconKind::Diagnostics,
         }
     }
 }
@@ -263,436 +240,234 @@ impl KestrelApp {
         }
     }
 
-    /// Slim 52px vertical icon rail inspired by Reference 1.
-    fn draw_left_rail(&mut self, ui: &mut egui::Ui) {
+    /// Floating frosted-glass pill navbar matching the website's top floating pill bar.
+    fn draw_floating_navbar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let show_lighting = self.show_lighting_tab();
-        let avail = ui.available_rect_before_wrap();
-        let cx = avail.center().x;
+        let outer = ui.available_rect_before_wrap();
 
-        // 1. Top circular metallic Kestrel emblem (aligns vertically with the 44px top bar)
-        let emblem_rect = Rect::from_center_size(Pos2::new(cx, avail.min.y + 22.0), Vec2::splat(30.0));
-        let emb_resp = ui
-            .interact(
-                emblem_rect,
-                ui.scope_id().with("rail_emblem"),
-                Sense::click_and_drag(),
-            )
-            .on_hover_text("Kestrel · Drag to move window");
-        if emb_resp.drag_started_by(egui::PointerButton::Primary) {
-            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
-        }
-        if emb_resp.clicked() {
-            self.switch_tab(NavTab::Overview);
-        }
-        let emb_hov = ctx.animate_bool_with_time(emb_resp.id, emb_resp.hovered(), 0.16);
-        {
-            let p = ui.painter();
-            let rad = 14.0 + emb_hov * 0.8;
-            if let Some(tex) = &self.emblem_tex {
-                p.image(
-                    tex.id(),
-                    Rect::from_center_size(emblem_rect.center(), Vec2::splat(rad * 2.0)),
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            } else {
-                widgets::paint_star_emblem_rot(p, emblem_rect.center(), 9.0, 0.0, SURFACE_LIGHT);
-            }
-            // Horizontal hairline dividing header logo cell from navigation group
-            p.line_segment(
-                [Pos2::new(avail.min.x, avail.min.y + 44.0), Pos2::new(avail.max.x, avail.min.y + 44.0)],
-                Stroke::new(1.0, BORDER_HAIRLINE),
-            );
-        }
-
-        // 2. Primary navigation icon group
-        let mut primary: Vec<NavTab> = vec![NavTab::Overview, NavTab::Thermal];
-        if show_lighting {
-            primary.push(NavTab::Lighting);
-        }
-        primary.push(NavTab::Power);
-        primary.push(NavTab::Hardware);
-
-        let mut y = avail.min.y + 62.0;
-        for tab in primary {
-            let btn_rect = Rect::from_center_size(Pos2::new(cx, y), Vec2::splat(34.0));
-            let active = self.active_tab == tab;
-            let resp = ui
-                .interact(btn_rect, ui.scope_id().with(("nav", tab as u8)), Sense::click())
-                .on_hover_text(tab.title());
-            let act_t = ctx.animate_bool_with_time(resp.id.with("a"), active, 0.14);
-            let hov_t = ctx.animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.10);
-
-            let p = ui.painter();
-            if act_t > 0.01 || hov_t > 0.01 {
-                let bg = widgets::lerp_color(BG_RAIL, BG_ELEVATED, act_t.max(hov_t * 0.65));
-                let stroke_col = widgets::lerp_color(BORDER_HAIRLINE, BORDER_STRONG, act_t.max(hov_t * 0.5));
-                p.rect_filled(btn_rect, CornerRadius::same(3), bg);
-                p.rect_stroke(
-                    btn_rect,
-                    CornerRadius::same(3),
-                    Stroke::new(1.0, stroke_col),
-                    egui::StrokeKind::Inside,
-                );
-            }
-            if act_t > 0.05 {
-                let bar_h = 14.0 * act_t;
-                p.rect_filled(
-                    Rect::from_center_size(Pos2::new(avail.min.x + 1.5, y), Vec2::new(2.0, bar_h)),
-                    CornerRadius::same(1),
-                    SURFACE_LIGHT,
-                );
-            }
-            let icon_col = widgets::lerp_color(
-                widgets::lerp_color(TEXT_MUTED, TEXT_PRIMARY, hov_t),
-                SURFACE_LIGHT_HOVER,
-                act_t,
-            );
-            widgets::paint_icon(
-                p,
-                Rect::from_center_size(btn_rect.center(), Vec2::splat(16.0)),
-                tab.icon(),
-                icon_col,
-            );
-            if resp.hovered() {
-                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            if resp.clicked() {
-                self.switch_tab(tab);
-            }
-            y += 42.0;
-        }
-
-        // 3. Bottom utility group: Diagnostics + Battery % indicator
-        let diag_y = avail.max.y - 26.0;
-        let diag_rect = Rect::from_center_size(Pos2::new(cx, diag_y), Vec2::splat(34.0));
-        let diag_active = self.active_tab == NavTab::Diagnostics;
-        let diag_resp = ui
-            .interact(diag_rect, ui.scope_id().with("nav_diag"), Sense::click())
-            .on_hover_text("Diagnostics & Conflict Guard");
-        let diag_act = ctx.animate_bool_with_time(diag_resp.id.with("a"), diag_active, 0.14);
-        let diag_hov = ctx.animate_bool_with_time(diag_resp.id.with("h"), diag_resp.hovered(), 0.10);
-        {
-            let p = ui.painter();
-            if diag_act > 0.01 || diag_hov > 0.01 {
-                p.rect_filled(
-                    diag_rect,
-                    CornerRadius::same(3),
-                    widgets::lerp_color(BG_RAIL, BG_ELEVATED, diag_act.max(diag_hov * 0.65)),
-                );
-                p.rect_stroke(
-                    diag_rect,
-                    CornerRadius::same(3),
-                    Stroke::new(1.0, widgets::lerp_color(BORDER_HAIRLINE, BORDER_STRONG, diag_act.max(diag_hov * 0.5))),
-                    egui::StrokeKind::Inside,
-                );
-            }
-            if diag_act > 0.05 {
-                p.rect_filled(
-                    Rect::from_center_size(Pos2::new(avail.min.x + 1.5, diag_y), Vec2::new(2.0, 14.0 * diag_act)),
-                    CornerRadius::same(1),
-                    SURFACE_LIGHT,
-                );
-            }
-            widgets::paint_icon(
-                p,
-                Rect::from_center_size(diag_rect.center(), Vec2::splat(16.0)),
-                IconKind::Diagnostics,
-                widgets::lerp_color(
-                    widgets::lerp_color(TEXT_MUTED, TEXT_PRIMARY, diag_hov),
-                    SURFACE_LIGHT_HOVER,
-                    diag_act,
-                ),
-            );
-        }
-        if diag_resp.hovered() {
-            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if diag_resp.clicked() {
-            self.switch_tab(NavTab::Diagnostics);
-        }
-
-        // Live battery micro-badge right above Diagnostics
-        if let Some(bat) = self
-            .backend
-            .telemetry
-            .as_ref()
-            .map(|t| &t.battery)
-            .filter(|b| b.present)
-        {
-            let pct = bat.charge_pct.unwrap_or(0);
-            let bat_rect = Rect::from_center_size(Pos2::new(cx, diag_y - 40.0), Vec2::new(36.0, 22.0));
-            let bat_resp = ui
-                .interact(bat_rect, ui.scope_id().with("rail_bat"), Sense::click())
-                .on_hover_text(format!(
-                    "Battery {pct}% · {}",
-                    if bat.ac_connected { "AC Connected" } else { "On Battery" }
-                ));
-            let col = if bat.charging {
-                ACCENT_OK
-            } else if pct <= 20 {
-                ACCENT_PERF
-            } else {
-                TEXT_SECONDARY
-            };
-            let p = ui.painter();
-            p.rect_filled(bat_rect, CornerRadius::same(2), BG_INSET);
-            p.rect_stroke(
-                bat_rect,
-                CornerRadius::same(2),
-                Stroke::new(1.0, if bat_resp.hovered() { BORDER_STRONG } else { BORDER_HAIRLINE }),
-                egui::StrokeKind::Inside,
-            );
-            p.text(
-                bat_rect.center(),
-                Align2::CENTER_CENTER,
-                format!("{pct}%"),
-                theme::mono(10.0),
-                col,
-            );
-            if bat_resp.hovered() {
-                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            if bat_resp.clicked() {
-                self.switch_tab(NavTab::Power);
-            }
-        }
-    }
-
-    /// 44px architectural top bar: active page Doto title, 1-click Thermal Mode switcher, window buttons.
-    fn draw_top_header(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let bar_rect = ui.available_rect_before_wrap();
-
-        // Background drag surface so dragging anywhere on empty top bar moves the window
-        let drag_resp = ui.interact(
-            bar_rect,
-            ui.scope_id().with("top_bar_drag"),
+        // Full-width invisible drag strip so dragging above/beside the pill moves the window
+        let outer_drag = ui.interact(
+            outer,
+            ui.scope_id().with("nav_outer_drag"),
             Sense::click_and_drag(),
         );
-        if drag_resp.drag_started_by(egui::PointerButton::Primary) {
+        if outer_drag.drag_started_by(egui::PointerButton::Primary) {
             ctx.send_viewport_cmd(ViewportCommand::StartDrag);
         }
-        if drag_resp.double_clicked() {
+        if outer_drag.double_clicked() {
             let is_max = ctx.input(|inp| inp.viewport().maximized.unwrap_or(false));
             ctx.send_viewport_cmd(ViewportCommand::Maximized(!is_max));
         }
 
-        ui.horizontal_centered(|ui| {
-            ui.add_space(12.0);
-            let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-            widgets::paint_icon(ui.painter(), icon_r, self.active_tab.icon(), TEXT_SECONDARY);
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(self.active_tab.title().to_ascii_uppercase())
-                    .font(theme::display(15.0))
-                    .color(TEXT_PRIMARY),
-            );
-            if self.backend.ready {
-                let s = &self.backend.report.device.smbios;
-                let id = if s.mtm.is_empty() { &s.model } else { &s.mtm };
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(format!("/ {} · {}", s.family.label(), id))
-                        .font(theme::mono(10.0))
-                        .color(TEXT_MUTED),
-                );
-            }
+        let pill_w = (outer.width() - 32.0).clamp(600.0, 1040.0);
+        let pill_rect = Rect::from_center_size(
+            Pos2::new(outer.center().x, outer.center().y + 2.0),
+            Vec2::new(pill_w, 50.0),
+        );
 
-            // Right side: Window Controls + Compact 1-click Thermal Mode Switcher
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(10.0);
-                // Frameless window buttons (Close -> Hide to Tray, Maximize, Minimize)
-                let is_max = ctx.input(|inp| inp.viewport().maximized.unwrap_or(false));
-                let btns = [
-                    (IconKind::Close, true, "Hide to Tray"),
-                    (
-                        IconKind::Maximize,
-                        false,
-                        if is_max { "Restore" } else { "Maximize" },
-                    ),
-                    (IconKind::Minimize, false, "Minimize"),
-                ];
-                for (i, (icon, is_close, tip)) in btns.into_iter().enumerate() {
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(26.0, 24.0), Sense::click());
-                    let resp = resp.on_hover_text(tip);
-                    let hov = ctx.animate_bool_with_time(resp.id.with(i), resp.hovered(), 0.10);
-                    let fill = widgets::lerp_color(
-                        BG_INSET,
-                        if is_close { ACCENT_PERF } else { BG_HOVER },
-                        hov,
+        // Paint floating glass pill shell
+        {
+            let p = ui.painter();
+            p.rect_filled(pill_rect, CornerRadius::same(255), BG_CARD_ALT);
+            p.rect_stroke(
+                pill_rect,
+                CornerRadius::same(255),
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 34)),
+                egui::StrokeKind::Inside,
+            );
+            // Subtle top glass rim gleam
+            p.line_segment(
+                [
+                    Pos2::new(pill_rect.min.x + 26.0, pill_rect.min.y + 0.75),
+                    Pos2::new(pill_rect.max.x - 26.0, pill_rect.min.y + 0.75),
+                ],
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 64)),
+            );
+        }
+
+        // Drag support on empty areas inside the pill too
+        let pill_drag = ui.interact(
+            pill_rect,
+            ui.scope_id().with("nav_pill_drag"),
+            Sense::click_and_drag(),
+        );
+        if pill_drag.drag_started_by(egui::PointerButton::Primary) {
+            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+        if pill_drag.double_clicked() {
+            let is_max = ctx.input(|inp| inp.viewport().maximized.unwrap_or(false));
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(!is_max));
+        }
+
+        let show_lighting = self.show_lighting_tab();
+        let inner = pill_rect.shrink2(Vec2::new(14.0, 0.0));
+
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.horizontal_centered(|ui| {
+                // 1. Left: Circular metallic Kestrel emblem + KESTREL wordmark
+                let (emb_r, emb_resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+                if let Some(tex) = &self.emblem_tex {
+                    ui.painter().image(
+                        tex.id(),
+                        emb_r,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
                     );
-                    let p = ui.painter();
-                    p.rect_filled(r, CornerRadius::same(2), fill);
-                    p.rect_stroke(
-                        r,
-                        CornerRadius::same(2),
-                        Stroke::new(
-                            1.0,
-                            widgets::lerp_color(
-                                BORDER_HAIRLINE,
-                                if is_close { ACCENT_PERF } else { BORDER_STRONG },
-                                hov,
-                            ),
-                        ),
-                        egui::StrokeKind::Inside,
+                } else {
+                    widgets::paint_star_emblem_rot(
+                        ui.painter(),
+                        emb_r.center(),
+                        9.0,
+                        0.0,
+                        SURFACE_LIGHT,
                     );
-                    widgets::paint_icon(
-                        p,
-                        Rect::from_center_size(r.center(), Vec2::splat(10.5)),
-                        icon,
-                        widgets::lerp_color(TEXT_SECONDARY, TEXT_PRIMARY, hov),
-                    );
-                    if resp.hovered() {
-                        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-                    }
-                    if resp.clicked() {
-                        match icon {
-                            IconKind::Minimize => {
-                                ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
-                            }
-                            IconKind::Maximize => {
-                                ctx.send_viewport_cmd(ViewportCommand::Maximized(!is_max));
-                            }
-                            IconKind::Close => self.set_visible(&ctx, false),
-                            _ => {}
-                        }
-                    }
+                }
+                if emb_resp.hovered() {
+                    ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if emb_resp.clicked() {
+                    self.switch_tab(NavTab::Overview);
                 }
 
-                // Vertical 1px separator
-                ui.add_space(6.0);
-                let (sep_r, _) = ui.allocate_exact_size(Vec2::new(1.0, 18.0), Sense::hover());
-                ui.painter().line_segment(
-                    [sep_r.center_top(), sep_r.center_bottom()],
-                    Stroke::new(1.0, BORDER_PILL),
+                ui.add_space(4.0);
+                let brand_resp = ui.add(
+                    egui::Label::new(
+                        egui::RichText::new("KESTREL")
+                            .font(theme::display(15.0))
+                            .color(TEXT_PRIMARY),
+                    )
+                    .sense(Sense::click()),
                 );
-                ui.add_space(6.0);
+                if brand_resp.hovered() {
+                    ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if brand_resp.clicked() {
+                    self.switch_tab(NavTab::Overview);
+                }
 
-                // Compact 1-click Thermal Mode switcher (rendered right-to-left -> reverse iter)
-                let tier = self.backend.report.device.features.thermal_control_tier;
-                let opts = tier.mode_options();
-                let mut picked_mode: Option<ThermalMode> = None;
-                for &(mode, full_lbl) in opts.iter().rev() {
-                    let short = match mode {
-                        ThermalMode::Quiet => "QUIET",
-                        ThermalMode::Balanced => "BAL",
-                        ThermalMode::Performance => "PERF",
-                        ThermalMode::Custom => "CUSTOM",
-                    };
-                    let active = self.backend.active_thermal_mode == mode;
-                    let acc = theme::thermal_accent(mode);
-                    let w = (short.len() as f32 * 6.8 + 20.0).max(48.0);
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 24.0), Sense::click());
-                    let resp = resp.on_hover_text(format!("Thermal Mode: {full_lbl}"));
-                    let act_t = ctx.animate_bool_with_time(resp.id.with("tm_a"), active, 0.14);
-                    let hov_t = ctx.animate_bool_with_time(resp.id.with("tm_h"), resp.hovered(), 0.10);
+                ui.add_space(18.0);
 
-                    let bg = widgets::lerp_color(
-                        widgets::lerp_color(BG_INSET, BG_HOVER, hov_t),
-                        SURFACE_LIGHT,
-                        act_t,
-                    );
-                    let border = widgets::lerp_color(
-                        widgets::lerp_color(BORDER_PILL, BORDER_STRONG, hov_t),
-                        SURFACE_LIGHT,
-                        act_t,
-                    );
+                // 2. Center: Floating pill navigation tabs
+                let mut tabs = vec![NavTab::Overview, NavTab::Thermal];
+                if show_lighting {
+                    tabs.push(NavTab::Lighting);
+                }
+                tabs.push(NavTab::Power);
+                tabs.push(NavTab::Hardware);
+                tabs.push(NavTab::Diagnostics);
+
+                let mut next_tab = None;
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for tab in tabs {
+                    let active = self.active_tab == tab;
+                    let upper = tab.label().to_ascii_uppercase();
+                    let font = theme::mono(10.0);
+                    let galley = ui
+                        .painter()
+                        .layout_no_wrap(upper.clone(), font.clone(), TEXT_PRIMARY);
+                    let btn_w = galley.size().x + 22.0;
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(btn_w, 28.0), Sense::click());
+                    let act_t = ctx.animate_bool_with_time(resp.id.with("a"), active, 0.16);
+                    let hov_t = ctx.animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.10);
+
+                    let p = ui.painter();
+                    if act_t > 0.02 {
+                        p.rect_filled(
+                            r,
+                            CornerRadius::same(255),
+                            widgets::lerp_color(BG_INSET, SURFACE_LIGHT, act_t),
+                        );
+                    } else if hov_t > 0.02 {
+                        p.rect_filled(
+                            r,
+                            CornerRadius::same(255),
+                            Color32::from_rgba_unmultiplied(255, 255, 255, (hov_t * 20.0) as u8),
+                        );
+                    }
+
                     let fg = widgets::lerp_color(
                         widgets::lerp_color(TEXT_SECONDARY, TEXT_PRIMARY, hov_t),
                         TEXT_ON_LIGHT,
                         act_t,
                     );
-                    let p = ui.painter();
-                    p.rect_filled(r, CornerRadius::same(2), bg);
-                    p.rect_stroke(
-                        r,
-                        CornerRadius::same(2),
-                        Stroke::new(1.0, border),
-                        egui::StrokeKind::Inside,
-                    );
-                    p.rect_filled(
-                        Rect::from_center_size(Pos2::new(r.min.x + 8.0, r.center().y), Vec2::splat(4.5)),
-                        CornerRadius::same(1),
-                        if active && mode == ThermalMode::Balanced {
-                            TEXT_ON_LIGHT
-                        } else {
-                            acc
-                        },
-                    );
-                    p.text(
-                        Pos2::new(r.min.x + 15.0, r.center().y),
-                        Align2::LEFT_CENTER,
-                        short,
-                        theme::mono(10.0),
-                        fg,
-                    );
+                    p.text(r.center(), Align2::CENTER_CENTER, &upper, font, fg);
+
                     if resp.hovered() {
                         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
                     if resp.clicked() && !active {
-                        picked_mode = Some(mode);
+                        next_tab = Some(tab);
                     }
                 }
-                if let Some(m) = picked_mode {
-                    self.backend.send(BackendCmd::SetThermalMode(m));
+                if let Some(t) = next_tab {
+                    self.switch_tab(t);
                 }
-            });
-        });
-    }
 
-    /// 26px monochrome keyboard-navigation strip inspired by Reference 2.
-    fn draw_bottom_status_bar(&mut self, ui: &mut egui::Ui) {
-        let show_lighting = self.show_lighting_tab();
-        ui.horizontal_centered(|ui| {
-            ui.add_space(10.0);
-            ui.spacing_mut().item_spacing.x = 10.0;
+                // 3. Right: Version pill + subtle circular window buttons
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let is_max = ctx.input(|inp| inp.viewport().maximized.unwrap_or(false));
+                    let btns = [
+                        (IconKind::Close, true, "Hide to Tray"),
+                        (
+                            IconKind::Maximize,
+                            false,
+                            if is_max { "Restore" } else { "Maximize" },
+                        ),
+                        (IconKind::Minimize, false, "Minimize"),
+                    ];
+                    for (i, (icon, is_close, tip)) in btns.into_iter().enumerate() {
+                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+                        let resp = resp.on_hover_text(tip);
+                        let hov = ctx.animate_bool_with_time(resp.id.with(i), resp.hovered(), 0.10);
+                        let fill = widgets::lerp_color(
+                            BG_INSET,
+                            if is_close { ACCENT_PERF } else { BG_HOVER },
+                            hov,
+                        );
+                        let p = ui.painter();
+                        p.circle_filled(r.center(), 13.0, fill);
+                        p.circle_stroke(
+                            r.center(),
+                            13.0,
+                            Stroke::new(
+                                1.0,
+                                widgets::lerp_color(
+                                    BORDER_PILL,
+                                    if is_close { ACCENT_PERF } else { BORDER_STRONG },
+                                    hov,
+                                ),
+                            ),
+                        );
+                        widgets::paint_icon(
+                            p,
+                            Rect::from_center_size(r.center(), Vec2::splat(10.0)),
+                            icon,
+                            widgets::lerp_color(TEXT_SECONDARY, SURFACE_LIGHT_HOVER, hov),
+                        );
+                        if resp.hovered() {
+                            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        if resp.clicked() {
+                            match icon {
+                                IconKind::Minimize => {
+                                    ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+                                }
+                                IconKind::Maximize => {
+                                    ctx.send_viewport_cmd(ViewportCommand::Maximized(!is_max));
+                                }
+                                IconKind::Close => self.set_visible(&ctx, false),
+                            }
+                        }
+                    }
 
-            let shortcuts: [(NavTab, &str); 6] = [
-                (NavTab::Overview, "^1"),
-                (NavTab::Thermal, "^2"),
-                (NavTab::Lighting, "^3"),
-                (NavTab::Power, "^4"),
-                (NavTab::Hardware, "^5"),
-                (NavTab::Diagnostics, "^6"),
-            ];
-            let mut next_tab = None;
-            for (tab, key) in shortcuts {
-                if tab == NavTab::Lighting && !show_lighting {
-                    continue;
-                }
-                if widgets::keycap_hint(ui, key, tab.short_label(), self.active_tab == tab)
-                    .clicked()
-                {
-                    next_tab = Some(tab);
-                }
-            }
-            if let Some(t) = next_tab {
-                self.switch_tab(t);
-            }
-
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(12.0);
-                ui.label(
-                    egui::RichText::new(format!("v{CURRENT_VERSION}"))
-                        .font(theme::mono(10.0))
-                        .color(TEXT_MUTED),
-                );
-                if let Some(snap) = self.backend.telemetry.as_ref() {
-                    let cpu_s = snap
-                        .cpu_temp_c
-                        .map_or("--°C".to_string(), |t| format!("{t:.0}°C"));
-                    let fan_s = snap
-                        .fan_rpms
-                        .first()
-                        .map_or(String::new(), |r| format!("  ·  FAN {} RPM", fmt_thousands(*r)));
-                    ui.label(
-                        egui::RichText::new(format!("CPU {cpu_s}{fan_s}  ·"))
-                            .font(theme::mono(10.0))
-                            .color(TEXT_SECONDARY),
-                    );
-                }
+                    ui.add_space(4.0);
+                    let ver_col = match &self.backend.update_status {
+                        UpdateStatus::Available(_) => Some(ACCENT_OK),
+                        _ => None,
+                    };
+                    widgets::pill_badge(ui, &format!("v{CURRENT_VERSION}"), ver_col);
+                });
             });
         });
     }
@@ -761,214 +536,217 @@ impl eframe::App for KestrelApp {
         let ctx = ui.ctx().clone();
         self.handle_edge_resizing(&ctx);
 
-        // 1. Slim 52px Left Vertical Icon Rail
-        egui::Panel::left("kestrel_icon_rail")
-            .exact_size(52.0)
+        // Paint subtle ambient monochrome silk light across the entire obsidian viewport
+        let full_rect = ctx.content_rect();
+        {
+            let bg_painter = ctx.layer_painter(egui::LayerId::background());
+            bg_painter.rect_filled(full_rect, CornerRadius::ZERO, BG_SHELL);
+            theme::paint_ambient_silk(&bg_painter, full_rect);
+        }
+
+        // 1. Floating Glass Pill Navbar at top
+        egui::Panel::top("kestrel_floating_nav")
+            .exact_size(74.0)
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::new().fill(BG_RAIL).inner_margin(egui::Margin::ZERO))
+            .frame(egui::Frame::new().fill(Color32::TRANSPARENT).inner_margin(egui::Margin::ZERO))
             .show(ui, |ui| {
-                self.draw_left_rail(ui);
-                let r = ui.max_rect();
-                ui.painter().line_segment(
-                    [r.right_top(), r.right_bottom()],
-                    Stroke::new(1.0, BORDER_HAIRLINE),
-                );
+                self.draw_floating_navbar(ui);
             });
 
-        // 2. Top 44px Architectural Title & Quick-Mode Header
-        egui::Panel::top("kestrel_top_bar")
-            .exact_size(44.0)
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(egui::Frame::new().fill(BG_RAIL).inner_margin(egui::Margin::ZERO))
-            .show(ui, |ui| {
-                self.draw_top_header(ui);
-                let r = ui.max_rect();
-                ui.painter().line_segment(
-                    [r.left_bottom(), r.right_bottom()],
-                    Stroke::new(1.0, BORDER_HAIRLINE),
-                );
-            });
-
-        // 3. Bottom 26px Keyboard-Nav Hint & Live Status Bar
-        egui::Panel::bottom("kestrel_bottom_bar")
-            .exact_size(26.0)
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(egui::Frame::new().fill(BG_RAIL).inner_margin(egui::Margin::ZERO))
-            .show(ui, |ui| {
-                let r = ui.max_rect();
-                ui.painter().line_segment(
-                    [r.left_top(), r.right_top()],
-                    Stroke::new(1.0, BORDER_HAIRLINE),
-                );
-                self.draw_bottom_status_bar(ui);
-            });
-
-        // 4. Full-Width Obsidian Architectural Dashboard Stage
+        // 2. Airy Centered Glass Content Stage
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(BG_SHELL)
-                    .inner_margin(egui::Margin::same(14)),
+                    .fill(Color32::TRANSPARENT)
+                    .inner_margin(egui::Margin::symmetric(20, 6)),
             )
             .show(ui, |ui| {
-                if self.backend.ready && !self.backend.report.device.backend_status.is_elevated {
-                    egui::Frame::new()
-                        .fill(Color32::from_rgb(0x1C, 0x15, 0x09))
-                        .stroke(Stroke::new(1.0, ACCENT_CUSTOM))
-                        .corner_radius(CornerRadius::same(2))
-                        .inner_margin(egui::Margin::symmetric(12, 7))
-                        .show(ui, |ui| {
-                            ui.set_min_width(ui.available_width());
-                            ui.label(
-                                egui::RichText::new(
-                                    "[!] NOT ELEVATED — Run as Administrator for ACPI WMI & EnergyDrv writes.",
-                                )
-                                .font(theme::mono(10.0))
-                                .color(ACCENT_CUSTOM),
-                            );
-                        });
-                    ui.add_space(10.0);
-                }
-
-                if let Some(err) = self.backend.banner_error.clone() {
-                    egui::Frame::new()
-                        .fill(Color32::from_rgb(0x1C, 0x0C, 0x0E))
-                        .stroke(Stroke::new(1.0, ACCENT_PERF))
-                        .corner_radius(CornerRadius::same(2))
-                        .inner_margin(egui::Margin::symmetric(12, 7))
-                        .show(ui, |ui| {
-                            ui.set_min_width(ui.available_width());
-                            let text_w = (ui.available_width() - 78.0).max(160.0);
-                            ui.horizontal(|ui| {
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new(text_w, 0.0),
-                                    egui::Layout::top_down(egui::Align::LEFT),
-                                    |ui| {
-                                        ui.set_max_width(text_w);
-                                        ui.add(
-                                            egui::Label::new(
-                                                egui::RichText::new(format!("[ERR] {err}"))
-                                                    .font(theme::mono(10.0))
-                                                    .color(ACCENT_PERF),
-                                            )
-                                            .wrap(),
-                                        );
-                                    },
-                                );
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui.small_button("DISMISS").clicked() {
-                                            self.backend.banner_error = None;
-                                        }
-                                    },
-                                );
-                            });
-                        });
-                    ui.add_space(10.0);
-                } else if let Some(info) = self.backend.banner_info.clone() {
-                    egui::Frame::new()
-                        .fill(Color32::from_rgb(0x0B, 0x18, 0x10))
-                        .stroke(Stroke::new(1.0, ACCENT_OK))
-                        .corner_radius(CornerRadius::same(2))
-                        .inner_margin(egui::Margin::symmetric(12, 7))
-                        .show(ui, |ui| {
-                            ui.set_min_width(ui.available_width());
-                            ui.label(
-                                egui::RichText::new(format!("[OK] {info}"))
-                                    .font(theme::mono(10.0))
-                                    .color(ACCENT_OK),
-                            );
-                        });
-                    ui.add_space(10.0);
-                }
-
-                if let UpdateStatus::Available(ref rel) = self.backend.update_status.clone() {
-                    if self.active_tab != NavTab::Hardware {
-                        egui::Frame::new()
-                            .fill(Color32::from_rgb(0x0B, 0x18, 0x12))
-                            .stroke(Stroke::new(1.0, ACCENT_OK))
-                            .corner_radius(CornerRadius::same(2))
-                            .inner_margin(egui::Margin::symmetric(12, 7))
-                            .show(ui, |ui| {
-                                ui.set_min_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "[UPDATE] Kestrel {} available",
-                                            rel.tag_name
-                                        ))
-                                        .font(theme::mono(11.5))
-                                        .color(ACCENT_OK),
-                                    );
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if rel.asset_url.is_some()
-                                                && ui.small_button("UPDATE & RESTART").clicked()
-                                            {
-                                                self.backend
-                                                    .send(BackendCmd::InstallUpdate(rel.clone()));
-                                            }
-                                            if ui.small_button("DETAILS").clicked() {
-                                                self.switch_tab(NavTab::Hardware);
-                                            }
-                                        },
-                                    );
-                                });
-                            });
-                        ui.add_space(10.0);
-                    }
-                }
-
-                // Crisp 160ms entrance ease on tab switch
-                let raw_t =
-                    (self.tab_switched_at.elapsed().as_secs_f32() / 0.16).clamp(0.0, 1.0);
-                let ease = 1.0 - (1.0 - raw_t).powi(3);
-                let enter_offset = (1.0 - ease) * 6.0;
+                let avail_w = ui.available_width();
+                let content_w = avail_w.min(1040.0);
+                let side_pad = ((avail_w - content_w) * 0.5).max(0.0);
 
                 egui::ScrollArea::vertical()
                     .id_salt(format!("tab_scroll_{:?}", self.active_tab))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.set_max_width(ui.available_width());
-                        if enter_offset > 0.1 {
-                            ui.add_space(enter_offset);
-                        }
-                        let mut next_tab = self.active_tab;
-                        match self.active_tab {
-                            NavTab::Overview => {
-                                views::overview::show(ui, &mut self.backend, &mut next_tab)
+                        ui.horizontal(|ui| {
+                            if side_pad > 0.5 {
+                                ui.add_space(side_pad);
                             }
-                            NavTab::Thermal => {
-                                views::thermal::show(ui, &mut self.backend, &mut self.thermal_ui)
-                            }
-                            NavTab::Lighting => {
-                                views::lighting::show(ui, &mut self.backend, &mut self.lighting_ui)
-                            }
-                            NavTab::Power => views::power::show(ui, &mut self.backend),
-                            NavTab::Hardware => views::hardware::show(ui, &mut self.backend),
-                            NavTab::Diagnostics => views::diagnostics::show(ui, &mut self.backend),
-                        }
-                        if next_tab != self.active_tab {
-                            self.switch_tab(next_tab);
-                        }
-                        ui.add_space(10.0);
+                            ui.allocate_ui_with_layout(
+                                Vec2::new(content_w, 0.0),
+                                egui::Layout::top_down(egui::Align::LEFT),
+                                |ui| {
+                                    ui.set_min_width(content_w);
+                                    ui.set_max_width(content_w);
+
+                                    // Compact rounded notification pills if any
+                                    if self.backend.ready
+                                        && !self.backend.report.device.backend_status.is_elevated
+                                    {
+                                        theme::glass_frame(
+                                            Color32::from_rgba_premultiplied(38, 28, 12, 210),
+                                            16,
+                                            12,
+                                        )
+                                        .show(ui, |ui| {
+                                            ui.set_min_width(ui.available_width());
+                                            ui.label(
+                                                egui::RichText::new(
+                                                    "Run as Administrator for full Lenovo WMI & fan control.",
+                                                )
+                                                .font(theme::mono(10.0))
+                                                .color(ACCENT_CUSTOM),
+                                            );
+                                        });
+                                        ui.add_space(10.0);
+                                    }
+
+                                    if let Some(err) = self.backend.banner_error.clone() {
+                                        theme::glass_frame(
+                                            Color32::from_rgba_premultiplied(40, 16, 18, 215),
+                                            16,
+                                            12,
+                                        )
+                                        .show(ui, |ui| {
+                                            ui.set_min_width(ui.available_width());
+                                            ui.horizontal(|ui| {
+                                                ui.label(
+                                                    egui::RichText::new(&err)
+                                                        .font(theme::mono(10.0))
+                                                        .color(ACCENT_PERF),
+                                                );
+                                                ui.with_layout(
+                                                    egui::Layout::right_to_left(egui::Align::Center),
+                                                    |ui| {
+                                                        if ui.small_button("Dismiss").clicked() {
+                                                            self.backend.banner_error = None;
+                                                        }
+                                                    },
+                                                );
+                                            });
+                                        });
+                                        ui.add_space(10.0);
+                                    } else if let Some(info) = self.backend.banner_info.clone() {
+                                        theme::glass_frame(
+                                            Color32::from_rgba_premultiplied(14, 34, 22, 215),
+                                            16,
+                                            12,
+                                        )
+                                        .show(ui, |ui| {
+                                            ui.set_min_width(ui.available_width());
+                                            ui.label(
+                                                egui::RichText::new(&info)
+                                                    .font(theme::mono(10.0))
+                                                    .color(ACCENT_OK),
+                                            );
+                                        });
+                                        ui.add_space(10.0);
+                                    }
+
+                                    if let UpdateStatus::Available(ref rel) =
+                                        self.backend.update_status.clone()
+                                    {
+                                        if self.active_tab != NavTab::Hardware {
+                                            theme::glass_frame(
+                                                Color32::from_rgba_premultiplied(14, 34, 24, 215),
+                                                16,
+                                                12,
+                                            )
+                                            .show(ui, |ui| {
+                                                ui.set_min_width(ui.available_width());
+                                                ui.horizontal(|ui| {
+                                                    ui.label(
+                                                        egui::RichText::new(format!(
+                                                            "Kestrel {} is available",
+                                                            rel.tag_name
+                                                        ))
+                                                        .font(theme::mono(11.5))
+                                                        .color(ACCENT_OK),
+                                                    );
+                                                    ui.with_layout(
+                                                        egui::Layout::right_to_left(
+                                                            egui::Align::Center,
+                                                        ),
+                                                        |ui| {
+                                                            if rel.asset_url.is_some()
+                                                                && ui
+                                                                    .small_button("Update & Restart")
+                                                                    .clicked()
+                                                            {
+                                                                self.backend.send(
+                                                                    BackendCmd::InstallUpdate(
+                                                                        rel.clone(),
+                                                                    ),
+                                                                );
+                                                            }
+                                                            if ui.small_button("Details").clicked()
+                                                            {
+                                                                self.switch_tab(NavTab::Hardware);
+                                                            }
+                                                        },
+                                                    );
+                                                });
+                                            });
+                                            ui.add_space(10.0);
+                                        }
+                                    }
+
+                                    // Smooth 160ms entrance ease on tab switch
+                                    let raw_t = (self.tab_switched_at.elapsed().as_secs_f32()
+                                        / 0.16)
+                                        .clamp(0.0, 1.0);
+                                    let ease = 1.0 - (1.0 - raw_t).powi(3);
+                                    let enter_offset = (1.0 - ease) * 6.0;
+                                    if enter_offset > 0.1 {
+                                        ui.add_space(enter_offset);
+                                    }
+
+                                    let mut next_tab = self.active_tab;
+                                    match self.active_tab {
+                                        NavTab::Overview => views::overview::show(
+                                            ui,
+                                            &mut self.backend,
+                                            &mut next_tab,
+                                        ),
+                                        NavTab::Thermal => views::thermal::show(
+                                            ui,
+                                            &mut self.backend,
+                                            &mut self.thermal_ui,
+                                        ),
+                                        NavTab::Lighting => views::lighting::show(
+                                            ui,
+                                            &mut self.backend,
+                                            &mut self.lighting_ui,
+                                        ),
+                                        NavTab::Power => views::power::show(ui, &mut self.backend),
+                                        NavTab::Hardware => {
+                                            views::hardware::show(ui, &mut self.backend)
+                                        }
+                                        NavTab::Diagnostics => {
+                                            views::diagnostics::show(ui, &mut self.backend)
+                                        }
+                                    }
+                                    if next_tab != self.active_tab {
+                                        self.switch_tab(next_tab);
+                                    }
+                                    ui.add_space(16.0);
+                                },
+                            );
+                        });
                     });
             });
 
-        // Crisp 1px outer chassis rim
-        let shell_rect = ctx.content_rect().shrink(0.5);
+        // Subtle 1px outer window border
+        let shell_rect = full_rect.shrink(0.5);
         ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
             ui.scope_id().with("kestrel_shell_rim"),
         ))
         .rect_stroke(
             shell_rect,
-            CornerRadius::same(2),
+            CornerRadius::same(10),
             Stroke::new(1.0, BORDER_SHELL),
             egui::StrokeKind::Inside,
         );

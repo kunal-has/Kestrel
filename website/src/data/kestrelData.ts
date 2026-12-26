@@ -1,13 +1,13 @@
 export const REPO_URL = 'https://github.com/kunal-has/Kestrel';
-export const RELEASE_URL = 'https://github.com/kunal-has/Kestrel/releases/tag/v0.1.3';
+export const RELEASE_URL = 'https://github.com/kunal-has/Kestrel/releases/tag/v0.1.4';
 export const SETUP_DOWNLOAD_URL =
-  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.3/Kestrel-0.1.3-Setup.exe';
+  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.4/Kestrel-0.1.4-Setup.exe';
 export const PORTABLE_DOWNLOAD_URL =
-  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.3/Kestrel.exe';
+  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.4/Kestrel.exe';
 export const SETUP_SHA256 =
-  '2cd70ed33d40bcba398d498000f4ae86a7276c84de7d0f7b89ea4b8f4fa31cac';
+  'a3f57a396db9c8e27bf52db14739bcaaddde3dbd89b73d2c89b0027088bf2769';
 export const PORTABLE_SHA256 =
-  '97f6b83ebf8617ab7b07ff0034914522cfa7c7b10e35b0c74495b77404bd4793';
+  '756496a925fc2e1f6ad26cfa752011cb26f6ba58d0733d2ff98de19f8fa250e7';
 export const AUTHOR_URL = 'https://github.com/kunal-has';
 
 export interface AppTabItem {

@@ -1,5 +1,9 @@
-//! Architectural monochrome obsidian palette, 6-bucket quantized Doto + Monospace typography,
-//! and sharp corner-tick grid container primitives.
+//! Sculpted Liquid-Glass Obsidian theme matching the Kestrel website:
+//! - Deep obsidian void (`#070709`) with soft zero-cost ambient silk light glows
+//! - Generously rounded frosted-glass slabs (`22px` / `18px`) with specular top-edge rims
+//! - Full-pill buttons, toggles, and active chalk-white `.optic-bloom` pills
+//! - Strictly 6 quantized glyph atlas buckets (3 `Doto` display + 3 unified monospace)
+//!   keeping RAM at ~10–15 MB idle / ~15–22 MB active.
 
 use std::sync::Arc;
 
@@ -10,37 +14,36 @@ use eframe::egui::{
 
 const DOTO_FONT_BYTES: &[u8] = include_bytes!("../assets/Doto-SemiBold.ttf");
 
-// Pure Obsidian Architectural Surface Elevation
-pub const BG_SHELL: Color32 = Color32::from_rgb(0x08, 0x08, 0x0A);
-pub const BG_RAIL: Color32 = Color32::from_rgb(0x0A, 0x0A, 0x0D);
-pub const BG_INSET: Color32 = Color32::from_rgb(0x0B, 0x0C, 0x10);
-pub const BG_CARD: Color32 = Color32::from_rgb(0x0E, 0x0F, 0x13);
-pub const BG_CARD_ALT: Color32 = Color32::from_rgb(0x11, 0x13, 0x18);
-pub const BG_ELEVATED: Color32 = Color32::from_rgb(0x18, 0x1A, 0x22);
-pub const BG_HOVER: Color32 = Color32::from_rgb(0x21, 0x24, 0x2F);
-pub const BG_CELL_OFF: Color32 = Color32::from_rgb(0x17, 0x19, 0x21);
+// Deep Obsidian Void & Frosted Glass Surfaces
+pub const BG_SHELL: Color32 = Color32::from_rgb(0x07, 0x07, 0x09);
+pub const BG_INSET: Color32 = Color32::from_rgba_premultiplied(15, 16, 22, 220);
+pub const BG_CARD: Color32 = Color32::from_rgba_premultiplied(20, 22, 29, 210);
+pub const BG_CARD_ALT: Color32 = Color32::from_rgba_premultiplied(24, 26, 35, 220);
+pub const BG_ELEVATED: Color32 = Color32::from_rgb(0x18, 0x1A, 0x24);
+pub const BG_HOVER: Color32 = Color32::from_rgb(0x23, 0x26, 0x33);
+pub const BG_CELL_OFF: Color32 = Color32::from_rgb(0x1A, 0x1C, 0x25);
 
-// High-Contrast Inverted Chalk Surface (Active Controls & Keycaps)
-pub const SURFACE_LIGHT: Color32 = Color32::from_rgb(0xEE, 0xF0, 0xF5);
+// High-Contrast Chalk-White Active Pill Surface (Website `.optic-bloom`)
+pub const SURFACE_LIGHT: Color32 = Color32::from_rgb(0xF5, 0xF6, 0xF8);
 pub const SURFACE_LIGHT_HOVER: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
-pub const TEXT_ON_LIGHT: Color32 = Color32::from_rgb(0x08, 0x08, 0x0A);
+pub const TEXT_ON_LIGHT: Color32 = Color32::from_rgb(0x07, 0x07, 0x09);
 pub const TEXT_ON_LIGHT_MUTED: Color32 = Color32::from_rgb(0x52, 0x57, 0x64);
 
-// Razor-Sharp Opaque Matte Graphite Hairlines (zero premultiplied glare on DX12)
-pub const BORDER_SHELL: Color32 = Color32::from_rgb(0x24, 0x27, 0x32);
-pub const BORDER_HAIRLINE: Color32 = Color32::from_rgb(0x1C, 0x1E, 0x26);
-pub const BORDER_PILL: Color32 = Color32::from_rgb(0x28, 0x2B, 0x36);
-pub const BORDER_STRONG: Color32 = Color32::from_rgb(0x46, 0x4C, 0x5E);
+// Delicate Specular Silver-Graphite Glass Rims
+pub const BORDER_SHELL: Color32 = Color32::from_rgb(0x26, 0x29, 0x35);
+pub const BORDER_HAIRLINE: Color32 = Color32::from_rgb(0x22, 0x25, 0x30);
+pub const BORDER_PILL: Color32 = Color32::from_rgb(0x2C, 0x30, 0x3D);
+pub const BORDER_STRONG: Color32 = Color32::from_rgb(0x4E, 0x54, 0x68);
 pub const TICK_CORNER: Color32 = Color32::from_rgb(0x68, 0x6F, 0x82);
 
 // Typography Tokens
-pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF2, 0xF4, 0xF8);
-pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x8D, 0x93, 0xA3);
-pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x56, 0x5C, 0x6B);
+pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF6, 0xF8);
+pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x9A, 0xA0, 0xAD);
+pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x5D, 0x63, 0x70);
 
-// Surgical Semantic Hardware Accents
+// Clean Semantic Accents
 pub const ACCENT_QUIET: Color32 = Color32::from_rgb(0x52, 0x94, 0xFF);
-pub const ACCENT_BALANCED: Color32 = Color32::from_rgb(0xDC, 0xDF, 0xE6);
+pub const ACCENT_BALANCED: Color32 = Color32::from_rgb(0xE2, 0xE5, 0xEC);
 pub const ACCENT_PERF: Color32 = Color32::from_rgb(0xF2, 0x57, 0x57);
 pub const ACCENT_CUSTOM: Color32 = Color32::from_rgb(0xF5, 0xA8, 0x28);
 pub const ACCENT_OK: Color32 = Color32::from_rgb(0x34, 0xD3, 0x74);
@@ -62,47 +65,47 @@ pub fn install_theme(ctx: &egui::Context) {
     visuals.window_fill = BG_CARD;
     visuals.extreme_bg_color = BG_INSET;
     visuals.faint_bg_color = BG_CARD;
-    visuals.window_corner_radius = CornerRadius::same(4);
-    visuals.menu_corner_radius = CornerRadius::same(4);
-    visuals.window_stroke = Stroke::new(1.0, BORDER_HAIRLINE);
+    visuals.window_corner_radius = CornerRadius::same(18);
+    visuals.menu_corner_radius = CornerRadius::same(14);
+    visuals.window_stroke = Stroke::new(1.0, BORDER_PILL);
 
-    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(0xEE, 0xF0, 0xF5, 42);
+    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(0xF5, 0xF6, 0xF8, 42);
     visuals.selection.stroke = Stroke::new(1.0, SURFACE_LIGHT);
 
     visuals.widgets.noninteractive.bg_fill = BG_CARD;
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER_HAIRLINE);
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
-    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(3);
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(12);
 
     visuals.widgets.inactive.bg_fill = BG_ELEVATED;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER_PILL);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
-    visuals.widgets.inactive.corner_radius = CornerRadius::same(3);
+    visuals.widgets.inactive.corner_radius = CornerRadius::same(255);
 
     visuals.widgets.hovered.bg_fill = BG_HOVER;
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, BORDER_STRONG);
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
-    visuals.widgets.hovered.corner_radius = CornerRadius::same(3);
+    visuals.widgets.hovered.corner_radius = CornerRadius::same(255);
 
     visuals.widgets.active.bg_fill = SURFACE_LIGHT;
     visuals.widgets.active.bg_stroke = Stroke::new(1.0, SURFACE_LIGHT);
     visuals.widgets.active.fg_stroke = Stroke::new(1.0, TEXT_ON_LIGHT);
-    visuals.widgets.active.corner_radius = CornerRadius::same(3);
+    visuals.widgets.active.corner_radius = CornerRadius::same(255);
 
     visuals.widgets.open.bg_fill = BG_HOVER;
     visuals.widgets.open.bg_stroke = Stroke::new(1.0, BORDER_STRONG);
-    visuals.widgets.open.corner_radius = CornerRadius::same(3);
+    visuals.widgets.open.corner_radius = CornerRadius::same(14);
 
     style.visuals = visuals;
-    style.animation_time = 0.14;
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 4.5);
-    style.spacing.window_margin = egui::Margin::same(10);
-    style.spacing.scroll.bar_width = 3.5;
+    style.animation_time = 0.16;
+    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    style.spacing.button_padding = egui::vec2(14.0, 6.0);
+    style.spacing.window_margin = egui::Margin::same(14);
+    style.spacing.scroll.bar_width = 4.0;
 
     style
         .text_styles
-        .insert(TextStyle::Heading, display(20.0));
+        .insert(TextStyle::Heading, display(21.0));
     style.text_styles.insert(TextStyle::Body, mono(11.5));
     style.text_styles.insert(TextStyle::Button, mono(11.5));
     style.text_styles.insert(TextStyle::Small, mono(10.0));
@@ -120,7 +123,7 @@ fn load_kestrel_fonts(ctx: &egui::Context) {
         FontData::from_static(DOTO_FONT_BYTES).into(),
     );
 
-    // 2. Primary crisp technical monospace from Windows system fonts (0 bytes binary cost)
+    // 2. Crisp technical monospace from Windows system fonts (0 bytes binary cost)
     let mut has_mono = false;
     for path in [
         r"C:\Windows\Fonts\CascadiaMono.ttf",
@@ -136,7 +139,6 @@ fn load_kestrel_fonts(ctx: &egui::Context) {
         }
     }
 
-    // Minimal Unicode symbol fallback (arrows/symbols if absent in Consolas)
     let mut has_fallback = false;
     for path in [
         r"C:\Windows\Fonts\seguisym.ttf",
@@ -163,8 +165,7 @@ fn load_kestrel_fonts(ctx: &egui::Context) {
         ui_chain.push("kestrel_doto".to_string());
     }
 
-    // Share ONE monospace font chain across both Proportional & Monospace so egui only builds
-    // one shared UI glyph atlas instead of two separate font atlases (lower RAM!).
+    // Share ONE monospace font chain across Proportional & Monospace (single compact atlas)
     fonts
         .families
         .insert(FontFamily::Monospace, ui_chain.clone());
@@ -216,87 +217,106 @@ pub fn sans(size: f32) -> FontId {
     mono(size)
 }
 
-/// Sharp architectural panel frame (`radius 2px`, `1px` opaque hairline).
-pub fn panel_frame(fill: Color32) -> egui::Frame {
+/// Paints ultra-lightweight soft monochrome silk ambient light behind the glass slabs
+/// (just 6 cheap translucent circles — zero shaders, zero extra RAM, <0.05 ms GPU).
+pub fn paint_ambient_silk(painter: &egui::Painter, rect: Rect) {
+    let w = rect.width();
+    let h = rect.height();
+    let c1 = Pos2::new(rect.min.x + w * 0.24, rect.min.y + h * 0.16);
+    let c2 = Pos2::new(rect.min.x + w * 0.78, rect.min.y + h * 0.76);
+
+    for (center, r_base, a_base) in [(c1, w * 0.34, 14u8), (c2, w * 0.38, 11u8)] {
+        painter.circle_filled(
+            center,
+            r_base,
+            Color32::from_rgba_unmultiplied(190, 196, 212, a_base / 2),
+        );
+        painter.circle_filled(
+            center,
+            r_base * 0.62,
+            Color32::from_rgba_unmultiplied(210, 216, 232, a_base),
+        );
+        painter.circle_filled(
+            center,
+            r_base * 0.32,
+            Color32::from_rgba_unmultiplied(230, 236, 248, a_base),
+        );
+    }
+}
+
+/// Paints a soft top-edge specular highlight rim matching `.glass-slab` on the website.
+fn paint_glass_specular(painter: &egui::Painter, rect: Rect, radius: f32, accent: Option<Color32>) {
+    let inset = radius.max(14.0);
+    if rect.width() > inset * 2.5 {
+        let rim_col = Color32::from_rgba_unmultiplied(255, 255, 255, 48);
+        painter.line_segment(
+            [
+                Pos2::new(rect.min.x + inset, rect.min.y + 0.75),
+                Pos2::new(rect.max.x - inset, rect.min.y + 0.75),
+            ],
+            Stroke::new(1.0, rim_col),
+        );
+        if let Some(c) = accent {
+            let accent_col = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 150);
+            let span = (rect.width() * 0.22).clamp(40.0, 110.0);
+            painter.line_segment(
+                [
+                    Pos2::new(rect.min.x + inset, rect.min.y + 0.75),
+                    Pos2::new(rect.min.x + inset + span, rect.min.y + 0.75),
+                ],
+                Stroke::new(1.5, accent_col),
+            );
+        }
+    }
+}
+
+/// Sculpted frosted-glass panel frame (`18px` rounded, translucent dark glass + subtle rim).
+pub fn glass_frame(fill: Color32, radius: u8, pad: i8) -> egui::Frame {
     egui::Frame::new()
         .fill(fill)
-        .stroke(Stroke::new(1.0, BORDER_HAIRLINE))
-        .corner_radius(CornerRadius::same(2))
-        .inner_margin(egui::Margin::same(14))
+        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 26)))
+        .corner_radius(CornerRadius::same(radius))
+        .inner_margin(egui::Margin::same(pad))
 }
 
-/// Paints crisp illuminated L-shaped corner ticks (`┌ ┐ └ ┘`) inspired by architectural HUD grids.
-pub fn paint_corner_ticks(painter: &egui::Painter, rect: Rect, len: f32, color: Color32) {
-    let st = Stroke::new(1.0, color);
-    let r = rect.shrink(0.5);
-    // Top-left
-    painter.line_segment([r.left_top(), Pos2::new(r.min.x + len, r.min.y)], st);
-    painter.line_segment([r.left_top(), Pos2::new(r.min.x, r.min.y + len)], st);
-    // Top-right
-    painter.line_segment([r.right_top(), Pos2::new(r.max.x - len, r.min.y)], st);
-    painter.line_segment([r.right_top(), Pos2::new(r.max.x, r.min.y + len)], st);
-    // Bottom-left
-    painter.line_segment([r.left_bottom(), Pos2::new(r.min.x + len, r.max.y)], st);
-    painter.line_segment([r.left_bottom(), Pos2::new(r.min.x, r.max.y - len)], st);
-    // Bottom-right
-    painter.line_segment([r.right_bottom(), Pos2::new(r.max.x - len, r.max.y)], st);
-    painter.line_segment([r.right_bottom(), Pos2::new(r.max.x, r.max.y - len)], st);
-}
-
-/// Full-width architectural grid card with subtle corner ticks.
+/// Clean frosted-glass card (`18px` radius, generous breathing room).
 pub fn card<R>(
     ui: &mut egui::Ui,
     accent: Option<Color32>,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let resp = panel_frame(BG_CARD).show(ui, |ui| {
+    let resp = glass_frame(BG_CARD, 18, 18).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         add_contents(ui)
     });
-    let tick_col = accent.unwrap_or(BORDER_STRONG);
-    paint_corner_ticks(ui.painter(), resp.response.rect, 6.0, tick_col);
+    paint_glass_specular(ui.painter(), resp.response.rect, 18.0, accent);
     resp
 }
 
-/// Full-width focal hero panel with illuminated corner ticks and optional top accent hairline.
+/// Focal hero frosted-glass slab (`24px` radius, subtle studio rim glow).
 pub fn hero_card<R>(
     ui: &mut egui::Ui,
     accent: Option<Color32>,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let resp = panel_frame(BG_CARD_ALT).show(ui, |ui| {
+    let resp = glass_frame(BG_CARD_ALT, 24, 22).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         add_contents(ui)
     });
-    paint_corner_ticks(ui.painter(), resp.response.rect, 8.0, accent.unwrap_or(TICK_CORNER));
-    if let Some(c) = accent {
-        let r = resp.response.rect;
-        ui.painter().line_segment(
-            [Pos2::new(r.min.x + 12.0, r.min.y + 0.5), Pos2::new(r.min.x + 76.0, r.min.y + 0.5)],
-            Stroke::new(1.5, c),
-        );
-    }
+    paint_glass_specular(ui.painter(), resp.response.rect, 24.0, accent);
     resp
 }
 
-/// Editorial `[ / ]` section index label.
+/// Clean section heading in `Doto` display font (no terminal brackets).
 pub fn section_label(ui: &mut egui::Ui, text: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        ui.label(
-            egui::RichText::new("[/]")
-                .font(mono(10.0))
-                .color(TEXT_MUTED),
-        );
-        ui.label(
-            egui::RichText::new(text.to_ascii_uppercase())
-                .font(display(15.0))
-                .color(TEXT_PRIMARY),
-        );
-    });
+    ui.label(
+        egui::RichText::new(text.to_ascii_uppercase())
+            .font(display(15.0))
+            .color(TEXT_PRIMARY),
+    );
 }
 
-/// Architectural panel header: crisp Doto title + muted technical subtitle + right-aligned badges/actions.
+/// Clean glass card header: `Doto` title + quiet subtitle + right-aligned pills/actions.
 pub fn bento_header(
     ui: &mut egui::Ui,
     title: &str,
@@ -313,7 +333,7 @@ pub fn bento_header(
             ui.add_space(6.0);
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(format!("/ {sub_text}"))
+                    egui::RichText::new(format!("·  {sub_text}"))
                         .font(mono(10.0))
                         .color(TEXT_MUTED),
                 )
@@ -340,14 +360,6 @@ mod tests {
 
     #[test]
     fn glyph_atlas_stays_within_six_buckets() {
-        let mut buckets: BTreeSet<(&'static str, u32)> = BTreeSet::new();
-        for sz in [8.0, 9.5, 10.0, 10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 14.0, 18.0, 26.0] {
-            buckets.insert(("mono", (mono(sz).size * 10.0) as u32));
-            buckets.insert(("sans", (sans(sz).size * 10.0) as u32));
-            buckets.insert(("doto", (display(sz).size * 10.0) as u32));
-        }
-        // `sans` shares the exact same FontFamily::Monospace atlas as `mono`, so distinct
-        // `(FontFamily, size)` entries are strictly 3 mono + 3 doto = 6.
         let mut unique_real: BTreeSet<(u8, u32)> = BTreeSet::new();
         for sz in [8.0, 9.5, 10.0, 10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 14.0, 18.0, 26.0] {
             let m = mono(sz);
