@@ -7,12 +7,18 @@ use serde::{Deserialize, Serialize};
 pub struct GpuTuningCaps {
     pub gpu_name: String,
     pub nvml_present: bool,
+    pub nvapi_present: bool,
     pub gpu_sleeping: bool,
     pub power_limit_supported: bool,
     pub min_power_limit_w: Option<f32>,
     pub default_power_limit_w: Option<f32>,
     pub max_power_limit_w: Option<f32>,
     pub current_power_limit_w: Option<f32>,
+    pub temp_limit_supported: bool,
+    pub min_temp_limit_c: Option<u32>,
+    pub default_temp_limit_c: Option<u32>,
+    pub max_temp_limit_c: Option<u32>,
+    pub current_temp_limit_c: Option<u32>,
     pub core_offset_supported: bool,
     pub core_offset_min_mhz: i32,
     pub core_offset_max_mhz: i32,
@@ -38,6 +44,8 @@ pub struct GpuTuningProfile {
     #[serde(default)]
     pub power_limit_w: Option<f32>,
     #[serde(default)]
+    pub temp_limit_c: Option<u32>,
+    #[serde(default)]
     pub lock_max_clock_mhz: Option<u32>,
     #[serde(default)]
     pub apply_on_launch: bool,
@@ -48,7 +56,7 @@ impl GpuTuningProfile {
     pub fn sanitized(mut self, caps: Option<&GpuTuningCaps>) -> Self {
         let (c_min, c_max) = caps
             .filter(|c| c.core_offset_supported)
-            .map(|c| (c.core_offset_min_mhz.max(-350), c.core_offset_max_mhz.min(300)))
+            .map(|c| (c.core_offset_min_mhz.max(-400), c.core_offset_max_mhz.min(400)))
             .unwrap_or((-300, 250));
         let (m_min, m_max) = caps
             .filter(|c| c.mem_offset_supported)
@@ -68,6 +76,17 @@ impl GpuTuningProfile {
                 self.power_limit_w = Some(pw.clamp(lo, hi));
             } else {
                 self.power_limit_w = Some(pw.clamp(25.0, 250.0));
+            }
+        }
+
+        if let Some(tc) = self.temp_limit_c {
+            if let (Some(lo), Some(hi)) = (
+                caps.and_then(|c| c.min_temp_limit_c),
+                caps.and_then(|c| c.max_temp_limit_c),
+            ) {
+                self.temp_limit_c = Some(tc.clamp(lo, hi));
+            } else {
+                self.temp_limit_c = Some(tc.clamp(60, 92));
             }
         }
 
@@ -112,31 +131,59 @@ impl GpuTuningPreset {
                 if let (Some(lo), Some(def)) = (caps.min_power_limit_w, caps.default_power_limit_w) {
                     p.power_limit_w = Some((def * 0.78).max(lo).round());
                 }
+                if caps.temp_limit_supported {
+                    if let (Some(lo), Some(def)) = (caps.min_temp_limit_c, caps.default_temp_limit_c) {
+                        p.temp_limit_c = Some(78u32.clamp(lo, def));
+                    }
+                }
                 if caps.clock_lock_supported {
                     p.lock_max_clock_mhz = Some(1650);
                 }
             }
             Self::Stock => {
-                p.power_limit_w = caps.default_power_limit_w;
+                p.power_limit_w = caps.default_power_limit_w.or(caps.current_power_limit_w);
+                if caps.temp_limit_supported {
+                    p.temp_limit_c = caps.default_temp_limit_c.or(caps.current_temp_limit_c);
+                }
             }
             Self::BalancedOc => {
-                if caps.core_offset_supported {
-                    p.core_offset_mhz = 75.min(caps.core_offset_max_mhz.max(0));
+                if caps.core_offset_supported && caps.core_offset_max_mhz > 0 {
+                    let scaled = ((caps.core_offset_max_mhz as f32 * 0.25) / 5.0).round() as i32 * 5;
+                    p.core_offset_mhz = scaled.clamp(60, 100).min(caps.core_offset_max_mhz);
                 }
-                if caps.mem_offset_supported {
-                    p.mem_offset_mhz = 250.min(caps.mem_offset_max_mhz.max(0));
+                if caps.mem_offset_supported && caps.mem_offset_max_mhz > 0 {
+                    let scaled = ((caps.mem_offset_max_mhz as f32 * 0.30) / 25.0).round() as i32 * 25;
+                    p.mem_offset_mhz = scaled.clamp(200, 350).min(caps.mem_offset_max_mhz);
                 }
-                p.power_limit_w = caps.default_power_limit_w;
+                if caps.power_limit_supported {
+                    if let (Some(def), Some(hi)) = (caps.default_power_limit_w, caps.max_power_limit_w) {
+                        p.power_limit_w = Some(((def + hi) * 0.5).round());
+                    } else {
+                        p.power_limit_w = caps.max_power_limit_w.or(caps.default_power_limit_w);
+                    }
+                } else {
+                    p.power_limit_w = caps.default_power_limit_w.or(caps.current_power_limit_w);
+                }
+                if caps.temp_limit_supported {
+                    p.temp_limit_c = caps.default_temp_limit_c.or(caps.max_temp_limit_c);
+                }
             }
             Self::TurboOc => {
-                if caps.core_offset_supported {
-                    p.core_offset_mhz = 140.min(caps.core_offset_max_mhz.max(0));
+                if caps.core_offset_supported && caps.core_offset_max_mhz > 0 {
+                    let scaled = ((caps.core_offset_max_mhz as f32 * 0.40) / 5.0).round() as i32 * 5;
+                    p.core_offset_mhz = scaled.clamp(115, 165).min(caps.core_offset_max_mhz);
                 }
-                if caps.mem_offset_supported {
-                    p.mem_offset_mhz = 500.min(caps.mem_offset_max_mhz.max(0));
+                if caps.mem_offset_supported && caps.mem_offset_max_mhz > 0 {
+                    let scaled = ((caps.mem_offset_max_mhz as f32 * 0.50) / 25.0).round() as i32 * 25;
+                    p.mem_offset_mhz = scaled.clamp(400, 650).min(caps.mem_offset_max_mhz);
                 }
                 if let Some(hi) = caps.max_power_limit_w {
                     p.power_limit_w = Some(hi);
+                } else {
+                    p.power_limit_w = caps.default_power_limit_w.or(caps.current_power_limit_w);
+                }
+                if caps.temp_limit_supported {
+                    p.temp_limit_c = caps.max_temp_limit_c.or(caps.default_temp_limit_c);
                 }
             }
         }
@@ -167,6 +214,7 @@ mod tests {
             core_offset_mhz: 9999,
             mem_offset_mhz: -9999,
             power_limit_w: Some(500.0),
+            temp_limit_c: Some(150),
             lock_max_clock_mhz: Some(9999),
             apply_on_launch: false,
         }
@@ -174,6 +222,7 @@ mod tests {
         assert_eq!(wild.core_offset_mhz, 200);
         assert_eq!(wild.mem_offset_mhz, -400);
         assert_eq!(wild.power_limit_w, Some(115.0));
+        assert_eq!(wild.temp_limit_c, Some(92));
         assert_eq!(wild.lock_max_clock_mhz, Some(3200));
 
         let nan = GpuTuningProfile {

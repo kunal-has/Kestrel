@@ -64,10 +64,10 @@ export function DownloadFooter() {
 
             <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
               <MagneticButton href={SETUP_DOWNLOAD_URL} variant="solid">
-                Setup · 6.19 MB
+                Setup · 6.20 MB
               </MagneticButton>
               <MagneticButton href={PORTABLE_DOWNLOAD_URL} variant="outline">
-                Portable · 12.56 MB
+                Portable · 12.60 MB
               </MagneticButton>
             </div>
 

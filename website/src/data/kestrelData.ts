@@ -5,9 +5,9 @@ export const SETUP_DOWNLOAD_URL =
 export const PORTABLE_DOWNLOAD_URL =
   'https://github.com/kunal-has/Kestrel/releases/download/v0.1.5/Kestrel.exe';
 export const SETUP_SHA256 =
-  '319bce7ce9772a4f7aac0bcfa739c65bbe6ba5413eba0d42b4fde625473d3a4d';
+  '2169732ea88dfcf4f93180f62236a299d37aa50c0e114ca0a340866dddea0bf2';
 export const PORTABLE_SHA256 =
-  '3745966c5d761885b9a7a19e13aafcf8eaae2c2c36e511c9672df2395ae86f4d';
+  '9fcd422412b43d09b984dade26eb9d9b8ec6ff36e01f16d39c7fa68484373652';
 export const AUTHOR_URL = 'https://github.com/kunal-has';
 
 export interface AppTabItem {

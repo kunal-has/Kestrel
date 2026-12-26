@@ -104,7 +104,6 @@ pub enum BackendCmd {
     RefreshGpuTuning,
     ApplyGpuTuning(GpuTuningProfile),
     ResetGpuTuning,
-    SaveGpuTuningDraft(GpuTuningProfile),
     // Diagnostics & Updates
     RefreshProbe,
     TestThermalMode,
@@ -160,6 +159,10 @@ pub enum BackendEvent {
         caps: GpuTuningCaps,
         profile: GpuTuningProfile,
     },
+    GpuTuningResult {
+        message: String,
+        ok: bool,
+    },
     LearnFnSpaceDeadline(Option<std::time::Instant>),
     WhiteLevelUpdated(WhiteBacklightLevel),
     DisplayUpdated(DisplayConfig),
@@ -189,6 +192,7 @@ pub struct BackendClient {
     pub white_fx_frame: WhiteFxLiveFrame,
     pub gpu_tuning_caps: GpuTuningCaps,
     pub gpu_tuning_profile: GpuTuningProfile,
+    pub gpu_tuning_result: Option<(String, bool)>,
     pub gpu_core_clock_hist: VecDeque<f32>,
     pub gpu_mem_clock_hist: VecDeque<f32>,
     pub gpu_power_hist: VecDeque<f32>,
@@ -259,6 +263,7 @@ impl BackendClient {
             white_fx_frame: WhiteFxLiveFrame::default(),
             gpu_tuning_caps: GpuTuningCaps::default(),
             gpu_tuning_profile: crate::tuning_store::load_tuning_profile(),
+            gpu_tuning_result: None,
             gpu_core_clock_hist: VecDeque::with_capacity(64),
             gpu_mem_clock_hist: VecDeque::with_capacity(64),
             gpu_power_hist: VecDeque::with_capacity(64),
@@ -434,6 +439,9 @@ impl BackendClient {
                 BackendEvent::GpuTuningUpdated { caps, profile } => {
                     self.gpu_tuning_caps = caps;
                     self.gpu_tuning_profile = profile;
+                }
+                BackendEvent::GpuTuningResult { message, ok } => {
+                    self.gpu_tuning_result = Some((message, ok));
                 }
                 BackendEvent::LearnFnSpaceDeadline(d) => self.learn_fn_space_until = d,
                 BackendEvent::WhiteLevelUpdated(lvl) => self.white_level = lvl,
@@ -2155,17 +2163,6 @@ fn run_backend_thread(
                     BackendEvent::GpuTuningUpdated { caps, profile: prof },
                 );
             }
-            BackendCmd::SaveGpuTuningDraft(profile) => {
-                let caps = probe_nvml_tuning_caps();
-                let safe = profile.sanitized(Some(&caps));
-                *gpu_tuning_profile_shared.write() = safe.clone();
-                let _ = crate::tuning_store::save_tuning_profile(&safe);
-                emit(
-                    &evt_tx,
-                    &ctx,
-                    BackendEvent::GpuTuningUpdated { caps, profile: safe },
-                );
-            }
             BackendCmd::ApplyGpuTuning(profile) => {
                 let caps = probe_nvml_tuning_caps();
                 let safe = profile.sanitized(Some(&caps));
@@ -2182,9 +2179,27 @@ fn run_backend_thread(
                                 profile: safe,
                             },
                         );
+                        emit(
+                            &evt_tx,
+                            &ctx,
+                            BackendEvent::GpuTuningResult {
+                                message: msg.clone(),
+                                ok: true,
+                            },
+                        );
                         emit(&evt_tx, &ctx, BackendEvent::Info(msg));
                     }
-                    Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e)),
+                    Err(e) => {
+                        emit(
+                            &evt_tx,
+                            &ctx,
+                            BackendEvent::GpuTuningResult {
+                                message: e.clone(),
+                                ok: false,
+                            },
+                        );
+                        emit(&evt_tx, &ctx, BackendEvent::Error(e));
+                    }
                 }
             }
             BackendCmd::ResetGpuTuning => match reset_nvml_tuning() {
@@ -2201,9 +2216,27 @@ fn run_backend_thread(
                             profile: stock,
                         },
                     );
+                    emit(
+                        &evt_tx,
+                        &ctx,
+                        BackendEvent::GpuTuningResult {
+                            message: msg.clone(),
+                            ok: true,
+                        },
+                    );
                     emit(&evt_tx, &ctx, BackendEvent::Info(msg));
                 }
-                Err(e) => emit(&evt_tx, &ctx, BackendEvent::Error(e)),
+                Err(e) => {
+                    emit(
+                        &evt_tx,
+                        &ctx,
+                        BackendEvent::GpuTuningResult {
+                            message: e.clone(),
+                            ok: false,
+                        },
+                    );
+                    emit(&evt_tx, &ctx, BackendEvent::Error(e));
+                }
             },
             BackendCmd::RefreshProbe => {
                 let (fresh, _, _, _) = rt.block_on(probe_all());

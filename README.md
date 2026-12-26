@@ -85,8 +85,8 @@ Measured on a **Lenovo LOQ (16-thread CPU, NVIDIA RTX dGPU, Windows 11 x64)**:
 5. **Automatic Working-Set Trimming:** Reclaims DXGI and startup staging pages automatically via `SetProcessWorkingSetSize` once the window settles or minimizes to the system tray.
 
 ### Binary & Installer Size
-- **Windows Setup Installer (`Kestrel-0.1.5-Setup.exe`)**: **`6.19 MB`** (LZMA2-compressed installer with Start Menu & optional Desktop shortcuts, clean uninstaller, and automatic in-place upgrades).
-- **Standalone Portable (`Kestrel.exe`)**: **`12.56 MB`** (single self-contained `.exe` — zero external files or dependencies).
+- **Windows Setup Installer (`Kestrel-0.1.5-Setup.exe`)**: **`6.20 MB`** (LZMA2-compressed installer with Start Menu & optional Desktop shortcuts, clean uninstaller, and automatic in-place upgrades).
+- **Standalone Portable (`Kestrel.exe`)**: **`12.60 MB`** (single self-contained `.exe` — zero external files or dependencies).
 
 ---
 
@@ -182,12 +182,12 @@ Kestrel probes every ACPI WMI namespace (`LENOVO_GAMEZONE_DATA`, `LENOVO_OTHER_M
 ## Installation
 
 ### Option 1: Windows Setup Installer *(Recommended)*
-1. Download **`Kestrel-0.1.5-Setup.exe`** (`6.19 MB`) from the [**Latest Release**](https://github.com/kunal-has/Kestrel/releases/latest).
+1. Download **`Kestrel-0.1.5-Setup.exe`** (`6.20 MB`) from the [**Latest Release**](https://github.com/kunal-has/Kestrel/releases/latest).
 2. Run the installer (Administrator privileges are requested so Kestrel can talk directly to Lenovo ACPI WMI, EnergyDrv, and USB HID interfaces).
 3. Launch **Kestrel** from the Start Menu or Desktop shortcut.
 
 ### Option 2: Standalone Portable Executable
-1. Download **`Kestrel.exe`** (`12.56 MB`) from the [**Latest Release**](https://github.com/kunal-has/Kestrel/releases/latest).
+1. Download **`Kestrel.exe`** (`12.60 MB`) from the [**Latest Release**](https://github.com/kunal-has/Kestrel/releases/latest).
 2. Place it in any folder and run it — no installation or extra files needed.
 
 ---

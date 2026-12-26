@@ -111,15 +111,15 @@ fn nvml_dll_exists() -> bool {
 }
 
 #[cfg(windows)]
-fn nvml_rc_msg(rc: i32) -> &'static str {
+fn nvml_rc_msg(rc: i32) -> String {
     match rc {
-        0 => "OK",
-        2 => "Invalid argument",
-        3 => "Locked / not supported by driver or VBIOS",
-        4 => "Permission denied (run as Administrator)",
-        6 => "GPU not found",
-        9 => "Driver not loaded",
-        _ => "NVML driver error",
+        0 => "OK".to_string(),
+        2 => "Invalid argument (code 2)".to_string(),
+        3 => "Locked / not supported by driver or VBIOS (code 3)".to_string(),
+        4 => "Permission denied — run as Administrator (code 4)".to_string(),
+        6 => "GPU not found (code 6)".to_string(),
+        9 => "Driver not loaded (code 9)".to_string(),
+        _ => format!("NVML driver error (code {rc})"),
     }
 }
 
@@ -393,10 +393,11 @@ pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
     {
         let mut caps = GpuTuningCaps {
             nvml_present: nvml_dll_exists(),
+            nvapi_present: crate::nvapi::has_nvapi(),
             ..Default::default()
         };
-        if !caps.nvml_present {
-            caps.driver_note = Some("No NVIDIA NVML driver detected".to_string());
+        if !caps.nvml_present && !caps.nvapi_present {
+            caps.driver_note = Some("No NVIDIA NVML/NVAPI driver detected".to_string());
             return caps;
         }
         if matches!(is_nvidia_dgpu_awake(), Some(false)) {
@@ -405,24 +406,61 @@ pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
                 Some("dGPU is asleep in D3cold — keeping it asleep to save battery.".to_string());
             return caps;
         }
+
+        // 1. Primary consumer GeForce tuning engine: NVAPI (exact MSI Afterburner path!)
+        let nvapi_caps = crate::nvapi::probe_nvapi_caps();
+        if nvapi_caps.available {
+            caps.nvapi_present = true;
+            if !nvapi_caps.gpu_name.is_empty() {
+                caps.gpu_name = nvapi_caps.gpu_name.clone();
+            }
+            if nvapi_caps.core_offset_supported {
+                caps.core_offset_supported = true;
+                caps.core_offset_min_mhz = nvapi_caps.core_offset_min_mhz;
+                caps.core_offset_max_mhz = nvapi_caps.core_offset_max_mhz;
+                caps.current_core_offset_mhz = nvapi_caps.current_core_offset_mhz;
+            }
+            if nvapi_caps.mem_offset_supported {
+                caps.mem_offset_supported = true;
+                caps.mem_offset_min_mhz = nvapi_caps.mem_offset_min_mhz;
+                caps.mem_offset_max_mhz = nvapi_caps.mem_offset_max_mhz;
+                caps.current_mem_offset_mhz = nvapi_caps.current_mem_offset_mhz;
+            }
+            if nvapi_caps.temp_limit_supported {
+                caps.temp_limit_supported = true;
+                caps.min_temp_limit_c = Some(nvapi_caps.temp_limit_min_c);
+                caps.default_temp_limit_c = Some(nvapi_caps.temp_limit_default_c);
+                caps.max_temp_limit_c = Some(nvapi_caps.temp_limit_max_c);
+                caps.current_temp_limit_c = Some(nvapi_caps.current_temp_limit_c);
+                caps.thermal_limit_c = Some(nvapi_caps.current_temp_limit_c);
+            }
+        }
+
+        // 2. Supplement with NVML (locked boost clocks, wattage limits, fallback offsets)
         let tbl = match nvml_table() {
             Ok(t) => t,
             Err(e) => {
-                caps.driver_note = Some(e);
+                if !caps.nvapi_present {
+                    caps.driver_note = Some(e);
+                }
                 return caps;
             }
         };
         let mut dev: *mut c_void = std::ptr::null_mut();
         if unsafe { (tbl.get_handle)(0, &mut dev) } != 0 || dev.is_null() {
-            caps.driver_note = Some("Could not acquire GPU handle via NVML".to_string());
+            if !caps.nvapi_present {
+                caps.driver_note = Some("Could not acquire GPU handle via NVML".to_string());
+            }
             return caps;
         }
 
-        if let Some(f) = tbl.get_name {
-            let mut buf = [0u8; 96];
-            if unsafe { f(dev, buf.as_mut_ptr(), buf.len() as u32) } == 0 {
-                let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-                caps.gpu_name = String::from_utf8_lossy(&buf[..end]).trim().to_string();
+        if caps.gpu_name.is_empty() {
+            if let Some(f) = tbl.get_name {
+                let mut buf = [0u8; 96];
+                if unsafe { f(dev, buf.as_mut_ptr(), buf.len() as u32) } == 0 {
+                    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+                    caps.gpu_name = String::from_utf8_lossy(&buf[..end]).trim().to_string();
+                }
             }
         }
 
@@ -441,7 +479,7 @@ pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
                     caps.default_power_limit_w = Some((def_mw as f32 / 1000.0).round());
                 }
             }
-            if ok_con && max_mw > min_mw && tbl.set_power_limit.is_some() {
+            if ok_cur && ok_con && max_mw > min_mw && tbl.set_power_limit.is_some() {
                 caps.min_power_limit_w = Some((min_mw as f32 / 1000.0).round());
                 caps.max_power_limit_w = Some((max_mw as f32 / 1000.0).round());
                 caps.power_limit_supported = true;
@@ -458,6 +496,14 @@ pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
             }
         }
 
+        let mut cur_core_ok = false;
+        if let Some(get_off) = tbl.get_gpc_offset {
+            let mut cur = 0i32;
+            if unsafe { get_off(dev, &mut cur) } == 0 {
+                caps.current_core_offset_mhz = cur;
+                cur_core_ok = true;
+            }
+        }
         if let Some(get_mm) = tbl.get_gpc_min_max {
             let mut lo = 0i32;
             let mut hi = 0i32;
@@ -468,13 +514,31 @@ pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
                 caps.core_offset_max_mhz = hi.min(300);
             }
         }
-        if let Some(get_off) = tbl.get_gpc_offset {
-            let mut cur = 0i32;
-            if unsafe { get_off(dev, &mut cur) } == 0 {
-                caps.current_core_offset_mhz = cur;
+        // Fallback for laptop drivers that support SetGpcClkVfOffset without exporting MinMax query.
+        if !caps.core_offset_supported && cur_core_ok && tbl.set_gpc_offset.is_some() {
+            caps.core_offset_supported = true;
+            caps.core_offset_min_mhz = -250;
+            caps.core_offset_max_mhz = 200;
+        }
+        // Final no-op check: only enable if driver actually exports SetGpcClkVfOffset and accepts it.
+        if !caps.core_offset_supported {
+            if let Some(set_off) = tbl.set_gpc_offset {
+                if unsafe { set_off(dev, caps.current_core_offset_mhz) } == 0 {
+                    caps.core_offset_supported = true;
+                    caps.core_offset_min_mhz = -250;
+                    caps.core_offset_max_mhz = 200;
+                }
             }
         }
 
+        let mut cur_mem_ok = false;
+        if let Some(get_off) = tbl.get_mem_offset {
+            let mut cur = 0i32;
+            if unsafe { get_off(dev, &mut cur) } == 0 {
+                caps.current_mem_offset_mhz = cur;
+                cur_mem_ok = true;
+            }
+        }
         if let Some(get_mm) = tbl.get_mem_min_max {
             let mut lo = 0i32;
             let mut hi = 0i32;
@@ -485,15 +549,29 @@ pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
                 caps.mem_offset_max_mhz = hi.min(1200);
             }
         }
-        if let Some(get_off) = tbl.get_mem_offset {
-            let mut cur = 0i32;
-            if unsafe { get_off(dev, &mut cur) } == 0 {
-                caps.current_mem_offset_mhz = cur;
+        // Fallback for laptop drivers that support SetMemClkVfOffset without exporting MinMax query.
+        if !caps.mem_offset_supported && cur_mem_ok && tbl.set_mem_offset.is_some() {
+            caps.mem_offset_supported = true;
+            caps.mem_offset_min_mhz = -500;
+            caps.mem_offset_max_mhz = 800;
+        }
+        // Final no-op check: only enable if driver actually exports SetMemClkVfOffset and accepts it.
+        if !caps.mem_offset_supported {
+            if let Some(set_off) = tbl.set_mem_offset {
+                if unsafe { set_off(dev, caps.current_mem_offset_mhz) } == 0 {
+                    caps.mem_offset_supported = true;
+                    caps.mem_offset_min_mhz = -500;
+                    caps.mem_offset_max_mhz = 800;
+                }
             }
         }
 
         caps.clock_lock_supported = tbl.set_locked_clocks.is_some() && tbl.reset_locked_clocks.is_some();
-        if !caps.power_limit_supported && !caps.core_offset_supported && !caps.mem_offset_supported {
+        if !caps.power_limit_supported
+            && !caps.core_offset_supported
+            && !caps.mem_offset_supported
+            && !caps.temp_limit_supported
+        {
             caps.driver_note = Some(
                 "Driver/VBIOS locks raw offsets on this GPU. Locked boost clock & Thermal Modes remain available."
                     .to_string(),
@@ -507,7 +585,8 @@ pub fn probe_nvml_tuning_caps() -> GpuTuningCaps {
     }
 }
 
-/// Applies a sanitized GPU tuning profile via NVML, returning a concise status summary.
+/// Applies a sanitized GPU tuning profile via NVAPI (primary Afterburner path) + NVML,
+/// returning a concise status summary.
 pub fn apply_nvml_tuning(profile: &GpuTuningProfile) -> Result<String, String> {
     #[cfg(windows)]
     {
@@ -515,63 +594,96 @@ pub fn apply_nvml_tuning(profile: &GpuTuningProfile) -> Result<String, String> {
         if caps.gpu_sleeping {
             return Err("dGPU is sleeping in D3cold — launch a GPU app or switch MUX first.".to_string());
         }
-        if !caps.nvml_present {
-            return Err("NVIDIA NVML driver not available.".to_string());
-        }
-        let tbl = nvml_table()?;
-        let mut dev: *mut c_void = std::ptr::null_mut();
-        let rc = unsafe { (tbl.get_handle)(0, &mut dev) };
-        if rc != 0 || dev.is_null() {
-            return Err(format!("GPU handle failed: {}", nvml_rc_msg(rc)));
+        if !caps.nvml_present && !caps.nvapi_present {
+            return Err("NVIDIA NVAPI/NVML driver not available.".to_string());
         }
 
         let safe = profile.clone().sanitized(Some(&caps));
         let mut applied = Vec::new();
         let mut errors = Vec::new();
 
-        if caps.core_offset_supported {
-            if let Some(f) = tbl.set_gpc_offset {
-                let r = unsafe { f(dev, safe.core_offset_mhz) };
-                if r == 0 {
-                    applied.push(format!("Core {:+} MHz", safe.core_offset_mhz));
-                } else {
-                    errors.push(format!("Core offset: {}", nvml_rc_msg(r)));
-                }
-            }
-        }
-        if caps.mem_offset_supported {
-            if let Some(f) = tbl.set_mem_offset {
-                let r = unsafe { f(dev, safe.mem_offset_mhz) };
-                if r == 0 {
-                    applied.push(format!("VRAM {:+} MHz", safe.mem_offset_mhz));
-                } else {
-                    errors.push(format!("VRAM offset: {}", nvml_rc_msg(r)));
-                }
-            }
-        }
-        if caps.power_limit_supported {
-            if let (Some(pw), Some(f)) = (safe.power_limit_w, tbl.set_power_limit) {
-                let mw = (pw.round() as u32) * 1000;
-                let r = unsafe { f(dev, mw) };
-                if r == 0 {
-                    applied.push(format!("Power {:.0}W", pw));
-                } else {
-                    errors.push(format!("Power limit: {}", nvml_rc_msg(r)));
-                }
-            }
-        }
-        if caps.clock_lock_supported {
-            if let Some(max_clk) = safe.lock_max_clock_mhz {
-                if let Some(f) = tbl.set_locked_clocks {
-                    let r = unsafe { f(dev, 210, max_clk) };
-                    if r == 0 {
-                        applied.push(format!("Max Clock {max_clk} MHz"));
-                    } else {
-                        errors.push(format!("Clock cap: {}", nvml_rc_msg(r)));
+        // 1. Core & Memory Clock Offsets — NVAPI P-States 2.0 FIRST (works on consumer GeForce laptops!)
+        let mut clocks_done_via_nvapi = false;
+        if caps.nvapi_present && (caps.core_offset_supported || caps.mem_offset_supported) {
+            let c_arg = caps.core_offset_supported.then_some(safe.core_offset_mhz);
+            let m_arg = caps.mem_offset_supported.then_some(safe.mem_offset_mhz);
+            match crate::nvapi::nvapi_set_clock_offsets(c_arg, m_arg) {
+                Ok(()) => {
+                    clocks_done_via_nvapi = true;
+                    if let Some(c) = c_arg {
+                        applied.push(format!("Core {c:+} MHz"));
+                    }
+                    if let Some(m) = m_arg {
+                        applied.push(format!("VRAM {m:+} MHz"));
                     }
                 }
-            } else if let Some(f) = tbl.reset_locked_clocks {
-                let _ = unsafe { f(dev) };
+                Err(e) => {
+                    errors.push(format!("NVAPI clocks: {e}"));
+                }
+            }
+        }
+
+        // 2. Temperature Target Limit (°C) via NVAPI
+        if caps.temp_limit_supported {
+            if let Some(tc) = safe.temp_limit_c {
+                match crate::nvapi::nvapi_set_temp_limit_c(tc) {
+                    Ok(()) => applied.push(format!("Temp Limit {tc}°C")),
+                    Err(e) => errors.push(format!("Temp limit: {e}")),
+                }
+            }
+        }
+
+        // 3. NVML fallback offsets + Power Limit (W) + Boost Clock Cap (MHz)
+        if let Ok(tbl) = nvml_table() {
+            let mut dev: *mut c_void = std::ptr::null_mut();
+            if unsafe { (tbl.get_handle)(0, &mut dev) } == 0 && !dev.is_null() {
+                if !clocks_done_via_nvapi && caps.core_offset_supported {
+                    if let Some(f) = tbl.set_gpc_offset {
+                        let r = unsafe { f(dev, safe.core_offset_mhz) };
+                        if r == 0 {
+                            applied.push(format!("Core {:+} MHz", safe.core_offset_mhz));
+                        } else if errors.is_empty() {
+                            errors.push(format!("Core offset: {}", nvml_rc_msg(r)));
+                        }
+                    }
+                }
+                if !clocks_done_via_nvapi && caps.mem_offset_supported {
+                    if let Some(f) = tbl.set_mem_offset {
+                        let r = unsafe { f(dev, safe.mem_offset_mhz) };
+                        if r == 0 {
+                            applied.push(format!("VRAM {:+} MHz", safe.mem_offset_mhz));
+                        } else if errors.is_empty() {
+                            errors.push(format!("VRAM offset: {}", nvml_rc_msg(r)));
+                        }
+                    }
+                }
+                if caps.power_limit_supported {
+                    if let (Some(pw), Some(f)) = (safe.power_limit_w, tbl.set_power_limit) {
+                        let mw = (pw.round() as u32) * 1000;
+                        let r = unsafe { f(dev, mw) };
+                        if r == 0 {
+                            applied.push(format!("Power {:.0}W", pw));
+                        } else if r != 3 {
+                            errors.push(format!("Power limit: {}", nvml_rc_msg(r)));
+                        }
+                    }
+                }
+                if caps.clock_lock_supported {
+                    if let Some(max_clk) = safe.lock_max_clock_mhz {
+                        if let Some(f) = tbl.set_locked_clocks {
+                            let r = unsafe { f(dev, 210, max_clk) };
+                            if r == 0 {
+                                applied.push(format!("Max Clock {max_clk} MHz"));
+                            } else {
+                                errors.push(format!("Clock cap: {}", nvml_rc_msg(r)));
+                            }
+                        }
+                    } else if let Some(f) = tbl.reset_locked_clocks {
+                        if unsafe { f(dev) } == 0 && applied.is_empty() && errors.is_empty() {
+                            applied.push("Unlocked boost clock (Stock)".to_string());
+                        }
+                    }
+                }
             }
         }
 
@@ -579,8 +691,8 @@ pub fn apply_nvml_tuning(profile: &GpuTuningProfile) -> Result<String, String> {
             Err(errors.join(" · "))
         } else if !errors.is_empty() {
             Ok(format!(
-                "Applied {} (skipped: {})",
-                applied.join(", "),
+                "Applied {} (note: {})",
+                applied.join(" · "),
                 errors.join(", ")
             ))
         } else if applied.is_empty() {
@@ -596,32 +708,38 @@ pub fn apply_nvml_tuning(profile: &GpuTuningProfile) -> Result<String, String> {
     }
 }
 
-/// Resets GPU core/memory offsets, locked clocks, and power limit back to factory stock.
+/// Resets GPU core/memory offsets, temp limit, locked clocks, and power limit back to stock.
 pub fn reset_nvml_tuning() -> Result<String, String> {
     #[cfg(windows)]
     {
         let caps = probe_nvml_tuning_caps();
-        if caps.gpu_sleeping || !caps.nvml_present {
+        if caps.gpu_sleeping || (!caps.nvml_present && !caps.nvapi_present) {
             return Ok("Reset profile to stock defaults.".to_string());
         }
-        let tbl = nvml_table()?;
-        let mut dev: *mut c_void = std::ptr::null_mut();
-        if unsafe { (tbl.get_handle)(0, &mut dev) } != 0 || dev.is_null() {
-            return Err("Could not acquire GPU handle".to_string());
+        if caps.nvapi_present {
+            let _ = crate::nvapi::nvapi_set_clock_offsets(Some(0), Some(0));
+            if let Some(def_t) = caps.default_temp_limit_c {
+                let _ = crate::nvapi::nvapi_set_temp_limit_c(def_t);
+            }
         }
-        if let Some(f) = tbl.set_gpc_offset {
-            let _ = unsafe { f(dev, 0) };
+        if let Ok(tbl) = nvml_table() {
+            let mut dev: *mut c_void = std::ptr::null_mut();
+            if unsafe { (tbl.get_handle)(0, &mut dev) } == 0 && !dev.is_null() {
+                if let Some(f) = tbl.set_gpc_offset {
+                    let _ = unsafe { f(dev, 0) };
+                }
+                if let Some(f) = tbl.set_mem_offset {
+                    let _ = unsafe { f(dev, 0) };
+                }
+                if let Some(f) = tbl.reset_locked_clocks {
+                    let _ = unsafe { f(dev) };
+                }
+                if let (Some(def_w), Some(f)) = (caps.default_power_limit_w, tbl.set_power_limit) {
+                    let _ = unsafe { f(dev, (def_w.round() as u32) * 1000) };
+                }
+            }
         }
-        if let Some(f) = tbl.set_mem_offset {
-            let _ = unsafe { f(dev, 0) };
-        }
-        if let Some(f) = tbl.reset_locked_clocks {
-            let _ = unsafe { f(dev) };
-        }
-        if let (Some(def_w), Some(f)) = (caps.default_power_limit_w, tbl.set_power_limit) {
-            let _ = unsafe { f(dev, (def_w.round() as u32) * 1000) };
-        }
-        Ok("Restored GPU to factory stock clocks & power limit.".to_string())
+        Ok("Restored GPU to factory stock clocks, temp & power limits.".to_string())
     }
     #[cfg(not(windows))]
     {

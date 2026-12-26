@@ -13,6 +13,7 @@ pub mod its;
 pub mod lib_util;
 pub mod lighting;
 pub mod methods;
+pub mod nvapi;
 pub mod nvml;
 pub mod probe;
 pub mod telemetry;

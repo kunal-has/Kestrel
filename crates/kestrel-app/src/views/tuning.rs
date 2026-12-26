@@ -1,27 +1,93 @@
-//! Safe GPU & Performance Tuning Studio (Afterburner-inspired, Kestrel Liquid-Glass style).
-//! Dynamically adapts to each laptop's real NVML / GPU capabilities:
-//! - Discrete NVIDIA GPU awake (D0): live clock/power/VRAM ring gauges, 60s sparklines,
-//!   1-click presets (`Quiet Cap | Stock | Mild OC | Turbo OC`), safe clamped sliders for
-//!   Core Offset, VRAM Offset, Power Limit, and Max Boost Clock Lock, plus `Reset to Stock`.
-//! - dGPU asleep (D3cold): honors battery life with zero wake-ups and explains status clearly.
-//! - Integrated-only laptops: shows CPU frequency/load/thermal tuning instead of dead sliders.
+//! Native Afterburner-inspired GPU Tuning Studio (Kestrel Liquid-Glass UI).
+//! - Zero-lag local UI draft state (never calls NVML or writes disk while dragging sliders)
+//! - Properly tracked preset capsules (`Quiet Cap | Stock | Mild OC | Turbo OC`)
+//! - 3 MSI-Afterburner-style save/load profile slots (`1 | 2 | 3`)
+//! - Explicit `Apply` & `Reset` workflow with live `Pending` diff badge
+//! - Live dual-column monitoring deck (Clocks, Power, Temp, Load, VRAM, Fan RPM)
 
 use eframe::egui::{self, CornerRadius, Sense, Stroke, Vec2};
-use hw_core::GpuTuningPreset;
+use hw_core::{GpuTuningCaps, GpuTuningPreset, GpuTuningProfile};
 
 use crate::backend::{BackendClient, BackendCmd};
 use crate::theme::{
-    self, ACCENT_CUSTOM, ACCENT_CYAN, ACCENT_OK, ACCENT_PERF, ACCENT_QUIET, BG_INSET,
-    BORDER_HAIRLINE, SURFACE_LIGHT, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    self, ACCENT_CUSTOM, ACCENT_CYAN, ACCENT_OK, ACCENT_PERF, BG_INSET, BORDER_HAIRLINE,
+    SURFACE_LIGHT, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
+use crate::tuning_store::{load_tuning_store, save_tuning_store, TuningStore};
 use crate::widgets;
 
-pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
+pub struct TuningUiState {
+    pub draft: GpuTuningProfile,
+    pub store: TuningStore,
+    pub active_slot: Option<usize>,
+    pub active_preset: Option<GpuTuningPreset>,
+    pub initialized: bool,
+    pub last_status_note: Option<String>,
+}
+
+impl Default for TuningUiState {
+    fn default() -> Self {
+        let store = load_tuning_store();
+        let draft = store.active.clone();
+        Self {
+            draft,
+            store,
+            active_slot: None,
+            active_preset: None,
+            initialized: false,
+            last_status_note: None,
+        }
+    }
+}
+
+impl TuningUiState {
+    fn sync_preset_match(&mut self, caps: &GpuTuningCaps) {
+        self.active_preset = GpuTuningPreset::ALL
+            .iter()
+            .copied()
+            .find(|&p| p.build(caps) == self.draft);
+    }
+
+    fn has_pending_changes(&self, applied: &GpuTuningProfile) -> bool {
+        self.draft.core_offset_mhz != applied.core_offset_mhz
+            || self.draft.mem_offset_mhz != applied.mem_offset_mhz
+            || self.draft.power_limit_w != applied.power_limit_w
+            || self.draft.temp_limit_c != applied.temp_limit_c
+            || self.draft.lock_max_clock_mhz != applied.lock_max_clock_mhz
+            || self.draft.apply_on_launch != applied.apply_on_launch
+    }
+}
+
+pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut TuningUiState) {
     let features = backend.report.device.features.clone();
     let caps = backend.gpu_tuning_caps.clone();
-    let mut draft = backend.gpu_tuning_profile.clone();
     let snap = backend.telemetry.as_ref();
-    let mode_acc = theme::thermal_accent(backend.active_thermal_mode);
+
+    // Surface live backend Apply / Reset result immediately inside the Tuning card.
+    if let Some((msg, ok)) = backend.gpu_tuning_result.take() {
+        state.last_status_note = Some(if ok {
+            format!("✓ {msg}")
+        } else {
+            format!("✕ {msg}")
+        });
+        if ok {
+            state.draft = backend.gpu_tuning_profile.clone().sanitized(Some(&caps));
+            state.sync_preset_match(&caps);
+        }
+    }
+
+    // Seed draft ONCE from backend profile when capabilities first arrive
+    if !state.initialized && (caps.nvml_present || caps.nvapi_present || backend.ready) {
+        state.draft = backend.gpu_tuning_profile.clone().sanitized(Some(&caps));
+        if state.draft.power_limit_w.is_none() {
+            state.draft.power_limit_w = caps.current_power_limit_w.or(caps.default_power_limit_w);
+        }
+        if state.draft.temp_limit_c.is_none() && caps.temp_limit_supported {
+            state.draft.temp_limit_c = caps.current_temp_limit_c.or(caps.default_temp_limit_c);
+        }
+        state.sync_preset_match(&caps);
+        state.initialized = true;
+    }
 
     let gpu_title = if !caps.gpu_name.is_empty() {
         caps.gpu_name.clone()
@@ -37,6 +103,8 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
         ("IGPU ONLY", TEXT_SECONDARY)
     } else if caps.gpu_sleeping || snap.is_some_and(|s| s.gpu_sleeping) {
         ("D3COLD SLEEP", ACCENT_OK)
+    } else if caps.nvapi_present {
+        ("NVAPI + NVML", ACCENT_CYAN)
     } else if caps.nvml_present {
         ("NVML LIVE", ACCENT_CYAN)
     } else {
@@ -44,10 +112,10 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
     };
 
     // -------------------------------------------------------------------------
-    // 1. HERO FROSTED-GLASS SLAB: Live Clocks, Power, VRAM & Temp Ring Gauges
+    // 1. LIVE MONITORING DECK (Afterburner-style real-time readouts & graphs)
     // -------------------------------------------------------------------------
     theme::hero_card(ui, Some(status_badge.1), |ui| {
-        theme::bento_header(ui, "Performance Tuning", &gpu_title, |ui| {
+        theme::bento_header(ui, "GPU Tuning", &gpu_title, |ui| {
             if ui.small_button("Refresh").clicked() {
                 backend.send(BackendCmd::RefreshGpuTuning);
             }
@@ -130,7 +198,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
             );
         });
 
-        // VRAM allocation bar (shown only when awake and reported)
+        // VRAM allocation bar
         if let (Some(used), Some(total)) = (vram_used, vram_total) {
             if total > 0 {
                 ui.add_space(14.0);
@@ -150,8 +218,10 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                     });
                 });
                 ui.add_space(4.0);
-                let (rect, _) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width().max(120.0), 8.0), Sense::hover());
+                let (rect, _) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width().max(120.0), 8.0),
+                    Sense::hover(),
+                );
                 let p = ui.painter();
                 p.rect_filled(rect, CornerRadius::same(255), BG_INSET);
                 p.rect_stroke(
@@ -171,7 +241,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
             }
         }
 
-        // Live 60s sparklines (Core Clock + Board Power)
+        // Live 60s dual sparklines
         if backend.gpu_core_clock_hist.len() >= 2 || backend.gpu_power_hist.len() >= 2 {
             ui.add_space(14.0);
             ui.columns(2, |cols| {
@@ -191,7 +261,7 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                 );
 
                 cols[1].label(
-                    egui::RichText::new("GPU POWER · 60S")
+                    egui::RichText::new("BOARD POWER · 60S")
                         .font(theme::mono(10.0))
                         .color(TEXT_MUTED),
                 );
@@ -211,63 +281,159 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
     ui.add_space(14.0);
 
     // -------------------------------------------------------------------------
-    // 2. SAFE GPU TUNING CONTROLS (Adapts strictly to real driver capabilities)
+    // 2. NATIVE OVERCLOCKING CONSOLE (Presets + Slots + Zero-Lag Sliders)
     // -------------------------------------------------------------------------
-    let can_tune_any = caps.nvml_present
+    let can_tune_any = (caps.nvml_present || caps.nvapi_present)
         && !caps.gpu_sleeping
         && (caps.core_offset_supported
             || caps.mem_offset_supported
             || caps.power_limit_supported
+            || caps.temp_limit_supported
             || caps.clock_lock_supported);
 
     if can_tune_any {
-        theme::card(ui, Some(ACCENT_CUSTOM), |ui| {
+        let pending = state.has_pending_changes(&backend.gpu_tuning_profile);
+        theme::card(ui, Some(if pending { ACCENT_CUSTOM } else { ACCENT_CYAN }), |ui| {
             theme::bento_header(
                 ui,
-                "GPU Tuning",
-                "Hardware-clamped NVML offsets & power limit",
+                "Overclocking",
+                "Zero-lag draft · click Apply to commit to GPU",
                 |ui| {
-                    if ui.small_button("Reset to Stock").clicked() {
+                    if ui.small_button("Reset Stock").clicked() {
+                        state.draft = GpuTuningPreset::Stock.build(&caps);
+                        state.active_preset = Some(GpuTuningPreset::Stock);
+                        state.active_slot = None;
+                        state.last_status_note = Some("Restored factory stock defaults.".to_string());
                         backend.send(BackendCmd::ResetGpuTuning);
+                    }
+                    if pending {
+                        widgets::pill_badge(ui, "Pending Changes", Some(ACCENT_CUSTOM));
+                    } else {
+                        widgets::pill_badge(ui, "Synced", Some(ACCENT_OK));
                     }
                 },
             );
-            ui.add_space(12.0);
+            ui.add_space(14.0);
 
-            // 1-Click Presets
-            let mut preset_picked = None;
+            // Row 1: Working Preset Capsules (tracks active_preset properly!)
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    egui::RichText::new("PRESET")
+                    egui::RichText::new("PRESETS")
                         .font(theme::mono(10.0))
                         .color(TEXT_MUTED),
                 );
                 ui.add_space(8.0);
                 let opts: Vec<_> = GpuTuningPreset::ALL
                     .iter()
-                    .map(|&p| (p, p.label(), None))
+                    .map(|&p| (Some(p), p.label(), None))
                     .collect();
-                if let Some(p) = widgets::segmented_bar(ui, &opts, GpuTuningPreset::Stock) {
-                    preset_picked = Some(p);
+                if let Some(Some(picked)) =
+                    widgets::segmented_bar(ui, &opts, state.active_preset)
+                {
+                    state.draft = picked.build(&caps);
+                    state.active_preset = Some(picked);
+                    state.active_slot = None;
+                    let mut parts = Vec::new();
+                    if caps.core_offset_supported {
+                        parts.push(format!("Core {:+}", state.draft.core_offset_mhz));
+                    }
+                    if caps.mem_offset_supported {
+                        parts.push(format!("VRAM {:+}", state.draft.mem_offset_mhz));
+                    }
+                    if caps.power_limit_supported {
+                        if let Some(pw) = state.draft.power_limit_w {
+                            parts.push(format!("{pw:.0}W"));
+                        }
+                    }
+                    if caps.temp_limit_supported {
+                        if let Some(tc) = state.draft.temp_limit_c {
+                            parts.push(format!("Temp {tc}°C"));
+                        }
+                    }
+                    if let Some(clk) = state.draft.lock_max_clock_mhz {
+                        parts.push(format!("Cap {clk}MHz"));
+                    }
+                    state.last_status_note = Some(if parts.is_empty() {
+                        format!(
+                            "Loaded '{}' — driver locks raw knobs on this GPU.",
+                            picked.label()
+                        )
+                    } else {
+                        format!(
+                            "Loaded '{}' ({}) — click Apply to commit.",
+                            picked.label(),
+                            parts.join(" · ")
+                        )
+                    });
                 }
             });
-            if let Some(preset) = preset_picked {
-                draft = preset.build(&caps);
-                backend.send(BackendCmd::SaveGpuTuningDraft(draft.clone()));
-            }
+
+            ui.add_space(10.0);
+
+            // Row 2: Afterburner-Style Save / Load Profile Slots (1 | 2 | 3)
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    egui::RichText::new("PROFILES")
+                        .font(theme::mono(10.0))
+                        .color(TEXT_MUTED),
+                );
+                ui.add_space(8.0);
+                for idx in 0..3 {
+                    let has_saved = state.store.slots[idx].is_some();
+                    let label = if has_saved {
+                        format!("Slot {} ●", idx + 1)
+                    } else {
+                        format!("Slot {}", idx + 1)
+                    };
+                    let selected = state.active_slot == Some(idx);
+                    let btn = egui::Button::new(
+                        egui::RichText::new(label)
+                            .font(theme::mono(10.0))
+                            .color(if selected {
+                                theme::TEXT_ON_LIGHT
+                            } else if has_saved {
+                                TEXT_PRIMARY
+                            } else {
+                                TEXT_MUTED
+                            }),
+                    )
+                    .fill(if selected { SURFACE_LIGHT } else { BG_INSET })
+                    .corner_radius(CornerRadius::same(255));
+                    if ui.add(btn).clicked() {
+                        if let Some(saved) = state.store.slots[idx].clone() {
+                            state.draft = saved.sanitized(Some(&caps));
+                            state.active_slot = Some(idx);
+                            state.sync_preset_match(&caps);
+                            state.last_status_note =
+                                Some(format!("Loaded Slot {} — click Apply to commit.", idx + 1));
+                        } else {
+                            state.last_status_note =
+                                Some(format!("Slot {} is empty — click Save to store current tuning.", idx + 1));
+                        }
+                    }
+                }
+                ui.add_space(6.0);
+                if ui.small_button("Save to Slot").clicked() {
+                    let target = state.active_slot.unwrap_or(0);
+                    state.store.slots[target] = Some(state.draft.clone().sanitized(Some(&caps)));
+                    state.active_slot = Some(target);
+                    let _ = save_tuning_store(&state.store);
+                    state.last_status_note = Some(format!("Saved current tuning to Slot {}.", target + 1));
+                }
+            });
 
             ui.add_space(14.0);
             widgets::hairline_divider(ui);
             ui.add_space(14.0);
 
-            let mut changed = false;
+            let mut edited = false;
 
-            // Core Clock Offset slider
+            // Core Clock Offset
             if caps.core_offset_supported {
-                let mut v = draft.core_offset_mhz as f32;
-                let v_txt = format!("{:+} MHz", v.round() as i32);
+                let mut v = state.draft.core_offset_mhz as f32;
                 let lo = caps.core_offset_min_mhz.min(0) as f32;
                 let hi = caps.core_offset_max_mhz.max(0) as f32;
+                let v_txt = format!("{:+} MHz", v.round() as i32);
                 tuning_slider_row(
                     ui,
                     "Core Clock Offset",
@@ -275,22 +441,22 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                     lo..=hi,
                     ACCENT_CYAN,
                     v_txt,
-                    format!("Active: {:+} MHz", caps.current_core_offset_mhz),
-                    &mut changed,
+                    format!("Live: {:+} MHz  ·  Range {lo:.0} to {hi:+.0}", caps.current_core_offset_mhz),
+                    &mut edited,
                 );
-                draft.core_offset_mhz = (v / 5.0).round() as i32 * 5;
-                ui.add_space(10.0);
+                state.draft.core_offset_mhz = (v / 5.0).round() as i32 * 5;
+                ui.add_space(12.0);
             } else {
                 locked_knob_row(ui, "Core Clock Offset", "Locked by VBIOS / driver");
                 ui.add_space(8.0);
             }
 
-            // Memory Clock Offset slider
+            // Memory Clock Offset
             if caps.mem_offset_supported {
-                let mut v = draft.mem_offset_mhz as f32;
-                let v_txt = format!("{:+} MHz", v.round() as i32);
+                let mut v = state.draft.mem_offset_mhz as f32;
                 let lo = caps.mem_offset_min_mhz.min(0) as f32;
                 let hi = caps.mem_offset_max_mhz.max(0) as f32;
+                let v_txt = format!("{:+} MHz", v.round() as i32);
                 tuning_slider_row(
                     ui,
                     "Memory Clock Offset",
@@ -298,56 +464,83 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                     lo..=hi,
                     SURFACE_LIGHT,
                     v_txt,
-                    format!("Active: {:+} MHz", caps.current_mem_offset_mhz),
-                    &mut changed,
+                    format!("Live: {:+} MHz  ·  Range {lo:.0} to {hi:+.0}", caps.current_mem_offset_mhz),
+                    &mut edited,
                 );
-                draft.mem_offset_mhz = (v / 25.0).round() as i32 * 25;
-                ui.add_space(10.0);
+                state.draft.mem_offset_mhz = (v / 25.0).round() as i32 * 25;
+                ui.add_space(12.0);
             } else {
                 locked_knob_row(ui, "Memory Clock Offset", "Locked by VBIOS / driver");
                 ui.add_space(8.0);
             }
 
-            // Power Limit slider
+            // Temperature Target Limit (°C — NVAPI Thermal Policy, works on laptops!)
+            if caps.temp_limit_supported {
+                let lo = caps.min_temp_limit_c.unwrap_or(70) as f32;
+                let hi = caps.max_temp_limit_c.unwrap_or(87) as f32;
+                let def = caps.default_temp_limit_c.unwrap_or(hi as u32);
+                let mut v = state
+                    .draft
+                    .temp_limit_c
+                    .unwrap_or(caps.current_temp_limit_c.unwrap_or(def)) as f32;
+                let v_txt = format!("{:.0} °C", v.round());
+                tuning_slider_row(
+                    ui,
+                    "Temperature Limit",
+                    &mut v,
+                    lo..=hi,
+                    ACCENT_PERF,
+                    v_txt,
+                    format!("Range {lo:.0}–{hi:.0}°C  ·  Stock {def}°C"),
+                    &mut edited,
+                );
+                state.draft.temp_limit_c = Some(v.round() as u32);
+                ui.add_space(12.0);
+            }
+
+            // Power Limit
             if caps.power_limit_supported {
                 let lo = caps.min_power_limit_w.unwrap_or(40.0);
                 let hi = caps.max_power_limit_w.unwrap_or(140.0);
                 let def = caps.default_power_limit_w.unwrap_or(hi);
-                let mut v = draft.power_limit_w.unwrap_or(caps.current_power_limit_w.unwrap_or(def));
+                let mut v = state
+                    .draft
+                    .power_limit_w
+                    .unwrap_or(caps.current_power_limit_w.unwrap_or(def));
                 let v_txt = format!("{v:.0} W");
                 tuning_slider_row(
                     ui,
-                    "GPU Power Limit",
+                    "Power Limit",
                     &mut v,
                     lo..=hi,
                     ACCENT_CUSTOM,
                     v_txt,
-                    format!("Range {lo:.0}–{hi:.0}W · Stock {def:.0}W"),
-                    &mut changed,
+                    format!("Range {lo:.0}–{hi:.0}W  ·  Stock {def:.0}W"),
+                    &mut edited,
                 );
-                draft.power_limit_w = Some(v.round());
-                ui.add_space(10.0);
+                state.draft.power_limit_w = Some(v.round());
+                ui.add_space(12.0);
             } else {
-                locked_knob_row(ui, "GPU Power Limit", "Managed by Lenovo Fn + Q firmware");
+                locked_knob_row(ui, "Power Limit", "Managed by Lenovo Fn + Q firmware");
                 ui.add_space(8.0);
             }
 
-            // Optional Max Boost Clock Cap (cool/quiet underclocking)
+            // Max Boost Clock Cap (cool/quiet underclocking)
             if caps.clock_lock_supported {
-                let mut cap_on = draft.lock_max_clock_mhz.is_some();
+                let mut cap_on = state.draft.lock_max_clock_mhz.is_some();
                 widgets::setting_row_w(
                     ui,
-                    "Cap Maximum Boost Clock",
-                    "Limits peak GPU MHz for cooler, quieter sustained gaming",
+                    "Cap Max Boost Clock",
+                    "Locks peak GPU MHz for cooler, quieter sustained sessions",
                     56.0,
                     |ui| {
                         if widgets::toggle_switch(ui, &mut cap_on).changed() {
-                            draft.lock_max_clock_mhz = if cap_on { Some(1800) } else { None };
-                            changed = true;
+                            state.draft.lock_max_clock_mhz = if cap_on { Some(1800) } else { None };
+                            edited = true;
                         }
                     },
                 );
-                if let Some(ref mut clk) = draft.lock_max_clock_mhz {
+                if let Some(ref mut clk) = state.draft.lock_max_clock_mhz {
                     let mut v = *clk as f32;
                     let v_txt = format!("{:.0} MHz", v.round());
                     tuning_slider_row(
@@ -357,12 +550,16 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
                         900.0..=2700.0,
                         ACCENT_OK,
                         v_txt,
-                        "Lower MHz = lower heat & fan noise".to_string(),
-                        &mut changed,
+                        "Lower MHz reduces heat & fan noise".to_string(),
+                        &mut edited,
                     );
                     *clk = (v / 30.0).round() as u32 * 30;
                 }
                 ui.add_space(8.0);
+            }
+
+            if edited {
+                state.sync_preset_match(&caps);
             }
 
             widgets::hairline_divider(ui);
@@ -370,31 +567,43 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
 
             widgets::setting_row_w(
                 ui,
-                "Apply Saved Profile on Launch",
-                "Automatically restores your tuned profile when Kestrel starts",
+                "Apply on Launch",
+                "Restores your last applied GPU profile automatically when Kestrel starts",
                 56.0,
                 |ui| {
-                    if widgets::toggle_switch(ui, &mut draft.apply_on_launch).changed() {
-                        changed = true;
+                    if widgets::toggle_switch(ui, &mut state.draft.apply_on_launch).changed() {
+                        state.store.active.apply_on_launch = state.draft.apply_on_launch;
+                        let _ = save_tuning_store(&state.store);
                     }
                 },
             );
 
-            if changed {
-                backend.send(BackendCmd::SaveGpuTuningDraft(draft.clone()));
-            }
-
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if widgets::star_action_capsule(ui, "Apply Tuning", 168.0).clicked() {
-                    backend.send(BackendCmd::ApplyGpuTuning(draft.clone()));
+            ui.horizontal_wrapped(|ui| {
+                if widgets::star_action_capsule(ui, "Apply", 136.0).clicked() {
+                    let safe = state.draft.clone().sanitized(Some(&caps));
+                    state.last_status_note = Some("Applying...".to_string());
+                    backend.send(BackendCmd::ApplyGpuTuning(safe));
                 }
-                ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new("Clamped to safe laptop limits · Administrator required")
-                        .font(theme::mono(10.0))
-                        .color(TEXT_MUTED),
-                );
+                if pending && ui.small_button("Discard").clicked() {
+                    state.draft = backend.gpu_tuning_profile.clone().sanitized(Some(&caps));
+                    state.sync_preset_match(&caps);
+                    state.last_status_note = Some("Reverted unsaved changes.".to_string());
+                }
+                if let Some(ref note) = state.last_status_note {
+                    let col = if note.starts_with('✕') {
+                        ACCENT_PERF
+                    } else if note.starts_with('✓') {
+                        ACCENT_OK
+                    } else {
+                        TEXT_SECONDARY
+                    };
+                    ui.add_space(8.0);
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(note).font(theme::mono(10.0)).color(col))
+                            .wrap(),
+                    );
+                }
             });
         });
     } else {
@@ -402,9 +611,9 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
             theme::bento_header(ui, "GPU Tuning Status", "Adapted to this laptop", |_| {});
             ui.add_space(10.0);
             let msg = if !features.has_discrete_gpu {
-                "This laptop uses integrated graphics only. Hardware clock/offset overclocking is hidden automatically — use Thermal & Power profiles below to push CPU & sustained cooling."
+                "This laptop uses integrated graphics only. Hardware GPU overclocking is unavailable on iGPU-only machines — use Thermal & Fans to control sustained cooling and power modes."
             } else if caps.gpu_sleeping {
-                "Your discrete NVIDIA GPU is currently asleep in D3cold to save battery. Kestrel won't wake it unnecessarily — open a game or 3D app, then click Refresh to tune clocks & power."
+                "Your discrete NVIDIA GPU is currently asleep in D3cold to save battery. Launch a game or 3D app, then click Refresh to unlock live tuning."
             } else {
                 caps.driver_note
                     .as_deref()
@@ -420,54 +629,6 @@ pub fn show(ui: &mut egui::Ui, backend: &mut BackendClient) {
             );
         });
     }
-
-    ui.add_space(14.0);
-
-    // -------------------------------------------------------------------------
-    // 3. CPU & PLATFORM POWER TUNING (Universal across every Lenovo laptop)
-    // -------------------------------------------------------------------------
-    theme::card(ui, Some(mode_acc), |ui| {
-        let tier = features.thermal_control_tier;
-        theme::bento_header(ui, "CPU & Power Envelope", tier.label(), |ui| {
-            widgets::inverted_pill(ui, tier.mode_label(backend.active_thermal_mode));
-        });
-        ui.add_space(10.0);
-
-        ui.horizontal(|ui| {
-            let cpu_mhz = snap
-                .and_then(|s| s.cpu_freq_mhz)
-                .map_or("--".to_string(), |m| format!("{:.2} GHz", m as f32 / 1000.0));
-            let cpu_load = snap
-                .and_then(|s| s.cpu_load_pct)
-                .map_or("--".to_string(), |l| format!("{l:.0}%"));
-            let cpu_temp = snap
-                .and_then(|s| s.cpu_temp_c)
-                .map_or("--".to_string(), |t| format!("{t:.0}°C"));
-
-            widgets::pill_badge(ui, &format!("Clock {cpu_mhz}"), Some(ACCENT_QUIET));
-            widgets::pill_badge(ui, &format!("Load {cpu_load}"), None);
-            widgets::pill_badge(ui, &format!("Temp {cpu_temp}"), Some(mode_acc));
-        });
-
-        ui.add_space(12.0);
-        let opts: Vec<_> = tier
-            .mode_options()
-            .iter()
-            .map(|&(m, lbl)| (m, lbl, Some(theme::thermal_accent(m))))
-            .collect();
-        if let Some(m) = widgets::segmented_bar(ui, &opts, backend.active_thermal_mode) {
-            backend.send(BackendCmd::SetThermalMode(m));
-        }
-
-        ui.add_space(8.0);
-        ui.label(
-            egui::RichText::new(
-                "Mobile Intel / AMD CPUs lock multiplier overclocking in firmware; Thermal Modes adjust PL1/PL2 sustained power and boost behavior safely.",
-            )
-            .font(theme::mono(10.0))
-            .color(TEXT_MUTED),
-        );
-    });
 }
 
 #[allow(clippy::too_many_arguments)]

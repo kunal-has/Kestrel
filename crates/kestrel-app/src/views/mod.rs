@@ -8,3 +8,4 @@ pub mod tuning;
 
 pub use lighting::LightingUiState;
 pub use thermal::ThermalUiState;
+pub use tuning::TuningUiState;

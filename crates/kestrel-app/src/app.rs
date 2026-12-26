@@ -20,7 +20,7 @@ use crate::theme::{
 };
 use crate::tray::{TrayAction, TrayHandle};
 use crate::updater::{UpdateStatus, CURRENT_VERSION};
-use crate::views::{self, LightingUiState, ThermalUiState};
+use crate::views::{self, LightingUiState, ThermalUiState, TuningUiState};
 use crate::widgets::{self, IconKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +60,7 @@ pub struct KestrelApp {
     visible: bool,
     thermal_ui: ThermalUiState,
     lighting_ui: LightingUiState,
+    tuning_ui: TuningUiState,
     last_banner_time: Option<Instant>,
     quitting: bool,
 }
@@ -92,6 +93,7 @@ impl KestrelApp {
             visible,
             thermal_ui: ThermalUiState::default(),
             lighting_ui: LightingUiState::default(),
+            tuning_ui: TuningUiState::default(),
             last_banner_time: None,
             quitting: false,
         }
@@ -726,7 +728,11 @@ impl eframe::App for KestrelApp {
                                             &mut self.lighting_ui,
                                         ),
                                         NavTab::Power => views::power::show(ui, &mut self.backend),
-                                        NavTab::Tuning => views::tuning::show(ui, &mut self.backend),
+                                        NavTab::Tuning => views::tuning::show(
+                                            ui,
+                                            &mut self.backend,
+                                            &mut self.tuning_ui,
+                                        ),
                                         NavTab::Hardware => {
                                             views::hardware::show(ui, &mut self.backend)
                                         }
