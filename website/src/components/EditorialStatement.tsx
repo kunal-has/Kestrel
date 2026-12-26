@@ -59,10 +59,10 @@ export function EditorialStatement() {
         </h2>
 
         <motion.div
-          initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
-          whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          initial={{ opacity: 0, y: 10 }}
+          whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.5 }}
-          transition={{ duration: 0.55, delay: 0.08 }}
+          transition={{ duration: 0.45, delay: 0.06 }}
           className="mx-auto mt-10 flex flex-wrap items-center justify-center gap-2.5"
         >
           {TAGS.map((tag) => (

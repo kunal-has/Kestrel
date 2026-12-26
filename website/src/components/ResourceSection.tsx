@@ -52,10 +52,10 @@ export function ResourceSection() {
     >
       <div className="mx-auto max-w-[1220px]">
         <motion.div
-          initial={{ opacity: 0, y: 16, filter: 'blur(5px)' }}
-          whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.4 }}
-          transition={{ duration: 0.55 }}
+          transition={{ duration: 0.45 }}
           className="mb-12 text-center"
         >
           <p className="font-mono-tech text-[10px] uppercase tracking-[0.26em] text-white/50">
@@ -70,10 +70,10 @@ export function ResourceSection() {
           {GAUGES.map((g, idx) => (
             <motion.div
               key={g.label}
-              initial={{ opacity: 0, y: 18, filter: 'blur(4px)' }}
-              whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.35 }}
-              transition={{ duration: 0.55, delay: idx * 0.07 }}
+              transition={{ duration: 0.45, delay: idx * 0.06 }}
             >
               <GlassPanel
                 maxTilt={7}
@@ -120,10 +120,10 @@ export function ResourceSection() {
           {RAM_COMPARISON.map((row, idx) => (
             <motion.div
               key={row.name}
-              initial={{ opacity: 0, x: -12, filter: 'blur(4px)' }}
-              whileInView={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+              initial={{ opacity: 0, x: -10 }}
+              whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.48, delay: idx * 0.08 }}
+              transition={{ duration: 0.42, delay: idx * 0.06 }}
             >
               <div className="mb-2.5 flex items-baseline justify-between gap-2 text-xs">
                 <span
@@ -163,10 +163,10 @@ export function ResourceSection() {
           {QUICK_SETUP.map((s, idx) => (
             <motion.div
               key={s.step}
-              initial={{ opacity: 0, y: 16, filter: 'blur(4px)' }}
-              whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.5, delay: idx * 0.08 }}
+              transition={{ duration: 0.45, delay: idx * 0.06 }}
             >
               <GlassPanel maxTilt={6} lift={1.025} className="glass-tile h-full p-7">
                 <span className="font-mono-tech text-[10px] tracking-[0.2em] text-white/45">

@@ -19,8 +19,9 @@ export function App() {
     if (reduced) return;
 
     const lenis = new Lenis({
-      lerp: 0.1,
+      lerp: 0.12,
       smoothWheel: true,
+      wheelMultiplier: 1.0,
       touchMultiplier: 1.1,
     });
 

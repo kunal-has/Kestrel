@@ -10,7 +10,7 @@ const HERO_SLIDES = [
   {
     word: 'KESTREL',
     sub: 'The best Lenovo Vantage alternative',
-    cta: 'Download v0.1.2',
+    cta: 'Download v0.1.3',
     href: SETUP_DOWNLOAD_URL,
   },
   {
@@ -97,10 +97,10 @@ export function Hero() {
           <AnimatePresence mode="wait">
             <motion.div
               key={current.word}
-              initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -10, filter: 'blur(5px)' }}
-              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col items-center"
             >
               <h1

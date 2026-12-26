@@ -1,7 +1,7 @@
 /**
  * Soft out-of-focus monochrome silk / studio smoke backdrop.
- * Deep obsidian void with ultra-smooth charcoal-silver light billows and fine anti-banding grain.
- * Pure CSS GPU transforms (near-zero CPU, zero jitter).
+ * Uses pure GPU-composited wide radial gradients with ZERO live CSS filter: blur()
+ * and ZERO SVG feTurbulence so glass panels above stay locked at 60–144 FPS.
  */
 export function ObsidianBackdrop() {
   return (
@@ -9,40 +9,24 @@ export function ObsidianBackdrop() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#060607]"
     >
-      {/* Layer 1: Diagonal soft charcoal light ribbons */}
-      <div className="silk-drift-a absolute -inset-[18%] will-change-transform">
-        <div
-          className="h-full w-full"
-          style={{
-            background:
-              'radial-gradient(38% 34% at 34% 18%, rgba(186,190,198,0.28) 0%, rgba(82,84,92,0.12) 48%, transparent 78%), ' +
-              'radial-gradient(42% 38% at 62% 68%, rgba(172,176,184,0.24) 0%, rgba(68,70,78,0.1) 50%, transparent 80%), ' +
-              'radial-gradient(34% 48% at 14% 72%, rgba(148,152,160,0.15) 0%, transparent 76%)',
-            filter: 'blur(64px)',
-          }}
-        />
-      </div>
-
-      {/* Layer 2: Counter-drifting soft silk sheen bands */}
-      <div className="silk-drift-b absolute -inset-[20%] will-change-transform">
-        <div
-          className="h-full w-full"
-          style={{
-            background:
-              'linear-gradient(128deg, transparent 14%, rgba(188,192,200,0.09) 30%, transparent 46%, rgba(145,150,158,0.075) 62%, transparent 76%), ' +
-              'radial-gradient(28% 32% at 82% 24%, rgba(142,146,154,0.11) 0%, transparent 74%)',
-            filter: 'blur(52px)',
-          }}
-        />
-      </div>
-
-      {/* Subtle anti-banding velvety film grain matching the soft dark studio reference */}
+      {/* Layer 1: Wide soft charcoal light billows (naturally smooth, no blur filter needed) */}
       <div
-        className="absolute inset-0 opacity-[0.045]"
+        className="silk-drift-a absolute -inset-[14%] will-change-transform"
         style={{
-          backgroundImage: 'var(--glass-grain)',
-          backgroundSize: '180px 180px',
-          mixBlendMode: 'screen',
+          background:
+            'radial-gradient(52% 46% at 32% 18%, rgba(190,194,204,0.22) 0%, rgba(86,90,100,0.09) 42%, transparent 74%), ' +
+            'radial-gradient(56% 50% at 66% 70%, rgba(176,180,190,0.19) 0%, rgba(72,76,86,0.08) 44%, transparent 76%), ' +
+            'radial-gradient(48% 58% at 14% 74%, rgba(152,156,166,0.13) 0%, transparent 72%)',
+        }}
+      />
+
+      {/* Layer 2: Counter-drifting silk sheen */}
+      <div
+        className="silk-drift-b absolute -inset-[16%] will-change-transform"
+        style={{
+          background:
+            'radial-gradient(46% 36% at 80% 24%, rgba(160,164,174,0.13) 0%, transparent 70%), ' +
+            'linear-gradient(128deg, transparent 16%, rgba(188,192,200,0.065) 32%, transparent 48%, rgba(150,154,164,0.055) 64%, transparent 78%)',
         }}
       />
 
@@ -51,7 +35,7 @@ export function ObsidianBackdrop() {
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 84% 78% at 48% 46%, transparent 28%, rgba(6,6,7,0.68) 100%)',
+            'radial-gradient(ellipse 84% 78% at 48% 46%, transparent 28%, rgba(6,6,7,0.7) 100%)',
         }}
       />
     </div>

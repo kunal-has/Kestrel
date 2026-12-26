@@ -101,10 +101,10 @@ export function LightingLab() {
     >
       <div className="mx-auto max-w-[1220px]">
         <motion.div
-          initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
-          whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          initial={{ opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.4 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.42 }}
           className="mb-10 flex flex-wrap items-end justify-between gap-4"
         >
           <div>

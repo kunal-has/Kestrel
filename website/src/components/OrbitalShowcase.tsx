@@ -13,6 +13,8 @@ export function OrbitalShowcase() {
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const cardRef = useRef<HTMLButtonElement>(null);
+  const sheenRef = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
 
   const rx = useMotionValue(0);
   const ry = useMotionValue(0);
@@ -34,12 +36,17 @@ export function OrbitalShowcase() {
   }, [fullscreen, count]);
 
   function onTilt(e: React.PointerEvent<HTMLButtonElement>) {
-    if (e.pointerType !== 'mouse' || !cardRef.current) return;
-    const r = cardRef.current.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width - 0.5;
-    const py = (e.clientY - r.top) / r.height - 0.5;
+    if (e.pointerType !== 'mouse' || !rectRef.current) return;
+    const r = rectRef.current;
+    const lx = e.clientX - r.left;
+    const ly = e.clientY - r.top;
+    const px = lx / r.width - 0.5;
+    const py = ly / r.height - 0.5;
     ry.set(px * 6);
     rx.set(-py * 6);
+    if (sheenRef.current) {
+      sheenRef.current.style.transform = `translate3d(${lx.toFixed(0)}px, ${ly.toFixed(0)}px, 0)`;
+    }
   }
 
   return (
@@ -52,10 +59,10 @@ export function OrbitalShowcase() {
           <AnimatePresence mode="wait">
             <motion.h2
               key={active.id}
-              initial={{ opacity: 0, y: 8, filter: 'blur(5px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-              transition={{ duration: 0.28 }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.24 }}
               className="font-display text-3xl uppercase text-white sm:text-5xl"
             >
               {active.label}
@@ -93,27 +100,26 @@ export function OrbitalShowcase() {
                 ref={cardRef}
                 key={active.id}
                 type="button"
-                onPointerMove={(e) => {
-                  onTilt(e);
+                onPointerEnter={(e) => {
                   if (e.pointerType === 'mouse' && cardRef.current) {
-                    const r = cardRef.current.getBoundingClientRect();
-                    cardRef.current.style.setProperty('--gx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-                    cardRef.current.style.setProperty('--gy', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+                    rectRef.current = cardRef.current.getBoundingClientRect();
                   }
                 }}
+                onPointerMove={onTilt}
                 onPointerLeave={() => {
+                  rectRef.current = null;
                   rx.set(0);
                   ry.set(0);
                 }}
                 onClick={() => setFullscreen(true)}
                 style={{ rotateX: srx, rotateY: sry }}
-                initial={{ opacity: 0, scale: 0.97, y: 10, filter: 'blur(5px)' }}
-                animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, scale: 0.98, y: -8, filter: 'blur(4px)' }}
-                transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, scale: 0.98, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.98, y: -6 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 className="glass-slab glass-sheen w-full rounded-[32px] p-3 will-change-transform sm:p-4"
               >
-                <div className="glass-sheen-layer" aria-hidden="true" />
+                <div ref={sheenRef} className="glass-sheen-layer" aria-hidden="true" />
                 <div className="aspect-[1475/950] w-full overflow-hidden rounded-[22px] bg-[#070709]">
                   <img
                     src={active.image}
@@ -138,10 +144,10 @@ export function OrbitalShowcase() {
               <AnimatePresence mode="wait">
                 <motion.div
                   key={active.id}
-                  initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, y: -6, filter: 'blur(3px)' }}
-                  transition={{ duration: 0.24 }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.22 }}
                   className="mt-7"
                 >
                   <h3 className="font-display text-xl uppercase leading-snug text-white">
@@ -219,10 +225,10 @@ export function OrbitalShowcase() {
             aria-label={active.label}
           >
             <motion.div
-              initial={{ scale: 0.94, opacity: 0, filter: 'blur(6px)' }}
-              animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
-              exit={{ scale: 0.96, opacity: 0, filter: 'blur(4px)' }}
-              transition={{ duration: 0.24 }}
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.97, opacity: 0 }}
+              transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
               className="glass-slab w-full max-w-6xl rounded-[32px] p-3 sm:p-4"
             >

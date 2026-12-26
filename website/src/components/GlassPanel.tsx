@@ -8,13 +8,16 @@ interface GlassPanelProps {
   maxTilt?: number;
   /** Slight forward/back scale lift on hover. */
   lift?: number;
-  /** Disable hover tilt on touch/reduced-motion automatically. */
 }
+
+const REDUCED_MOTION =
+  typeof window !== 'undefined' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Interactive 3D frosted glass pane.
- * Gently rocks back/front toward the cursor with spring physics and glides a soft
- * specular highlight across the glass surface — zero React re-renders, GPU-only transforms.
+ * Caches layout bounds on pointerenter (zero reflow on move) and translates the
+ * specular sheen on the GPU compositor thread (zero parent repaint).
  */
 export function GlassPanel({
   children,
@@ -23,52 +26,56 @@ export function GlassPanel({
   lift = 1.016,
 }: GlassPanelProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const sheenRef = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
+
   const rx = useMotionValue(0);
   const ry = useMotionValue(0);
-  const tz = useMotionValue(0);
   const sc = useMotionValue(1);
 
-  const springCfg = { stiffness: 210, damping: 24, mass: 0.45 };
+  const springCfg = { stiffness: 220, damping: 26, mass: 0.4 };
   const srx = useSpring(rx, springCfg);
   const sry = useSpring(ry, springCfg);
-  const stz = useSpring(tz, springCfg);
   const ssc = useSpring(sc, springCfg);
 
-  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (e.pointerType !== 'mouse' || !ref.current) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const r = ref.current.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width;
-    const py = (e.clientY - r.top) / r.height;
-    const dx = px - 0.5;
-    const dy = py - 0.5;
+  function onPointerEnter(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== 'mouse' || REDUCED_MOTION || !ref.current) return;
+    rectRef.current = ref.current.getBoundingClientRect();
+    sc.set(lift);
+  }
 
-    // Cursor side presses back into the glass; opposite edge comes forward
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== 'mouse' || REDUCED_MOTION) return;
+    const r = rectRef.current;
+    if (!r || r.width === 0 || r.height === 0) return;
+
+    const lx = e.clientX - r.left;
+    const ly = e.clientY - r.top;
+    const dx = lx / r.width - 0.5;
+    const dy = ly / r.height - 0.5;
+
     rx.set(dy * maxTilt * 2);
     ry.set(-dx * maxTilt * 2);
-    tz.set(16);
-    sc.set(lift);
 
-    ref.current.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
-    ref.current.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+    if (sheenRef.current) {
+      sheenRef.current.style.transform = `translate3d(${lx.toFixed(0)}px, ${ly.toFixed(0)}px, 0)`;
+    }
   }
 
   function onPointerLeave() {
+    rectRef.current = null;
     rx.set(0);
     ry.set(0);
-    tz.set(0);
     sc.set(1);
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (e.pointerType !== 'mouse') return;
-    tz.set(-10);
+    if (e.pointerType !== 'mouse' || REDUCED_MOTION) return;
     sc.set(0.992);
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
-    if (e.pointerType !== 'mouse') return;
-    tz.set(16);
+    if (e.pointerType !== 'mouse' || REDUCED_MOTION) return;
     sc.set(lift);
   }
 
@@ -76,6 +83,7 @@ export function GlassPanel({
     <div style={{ perspective: 1100 }}>
       <motion.div
         ref={ref}
+        onPointerEnter={onPointerEnter}
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerLeave}
         onPointerDown={onPointerDown}
@@ -83,13 +91,11 @@ export function GlassPanel({
         style={{
           rotateX: srx,
           rotateY: sry,
-          z: stz,
           scale: ssc,
-          transformStyle: 'preserve-3d',
         }}
         className={`glass-sheen will-change-transform ${className}`}
       >
-        <div className="glass-sheen-layer" aria-hidden="true" />
+        <div ref={sheenRef} className="glass-sheen-layer" aria-hidden="true" />
         {children}
       </motion.div>
     </div>
