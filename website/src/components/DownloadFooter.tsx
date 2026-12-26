@@ -85,7 +85,7 @@ export function DownloadFooter() {
 
       <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-6 pb-10 pt-2 font-mono-tech text-[10px] uppercase tracking-[0.18em] text-white/50">
         <div className="flex items-center gap-3">
-          <span>v0.1.5</span>
+          <span>v0.1.6</span>
           <span>·</span>
           <span>
             Made by{' '}

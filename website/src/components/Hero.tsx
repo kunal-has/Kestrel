@@ -10,7 +10,7 @@ const HERO_SLIDES = [
   {
     word: 'KESTREL',
     sub: 'The best Lenovo Vantage alternative',
-    cta: 'Download v0.1.5',
+    cta: 'Download v0.1.6',
     href: SETUP_DOWNLOAD_URL,
   },
   {

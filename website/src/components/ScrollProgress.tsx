@@ -84,7 +84,7 @@ export function ScrollProgress() {
             href={SETUP_DOWNLOAD_URL}
             className="optic-bloom rounded-full bg-white px-4 py-1.5 font-mono-tech text-[10px] font-medium uppercase tracking-[0.16em] text-[#070709] transition-transform duration-200 hover:scale-105 active:scale-95"
           >
-            v0.1.5
+            v0.1.6
           </a>
         </div>
       </div>

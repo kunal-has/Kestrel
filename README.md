@@ -13,7 +13,7 @@
 [![Author](https://img.shields.io/badge/Made%20By-Kunal-E2E5EC?style=flat-square&labelColor=191D26)](https://github.com/kunal-has)
 [![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-191D26?style=flat-square)](Cargo.toml)
 
-[**Download Kestrel v0.1.5 Setup (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Portable Binary (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Live Website**](https://kunal-has.github.io/Kestrel/) · [**Report an Issue**](https://github.com/kunal-has/Kestrel/issues)
+[**Download Kestrel v0.1.6 Setup (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Portable Binary (.exe)**](https://github.com/kunal-has/Kestrel/releases/latest) · [**Live Website**](https://kunal-has.github.io/Kestrel/) · [**Report an Issue**](https://github.com/kunal-has/Kestrel/issues)
 
 </div>
 
@@ -85,7 +85,7 @@ Measured on a **Lenovo LOQ (16-thread CPU, NVIDIA RTX dGPU, Windows 11 x64)**:
 5. **Automatic Working-Set Trimming:** Reclaims DXGI and startup staging pages automatically via `SetProcessWorkingSetSize` once the window settles or minimizes to the system tray.
 
 ### Binary & Installer Size
-- **Windows Setup Installer (`Kestrel-0.1.5-Setup.exe`)**: **`6.20 MB`** (LZMA2-compressed installer with Start Menu & optional Desktop shortcuts, clean uninstaller, and automatic in-place upgrades).
+- **Windows Setup Installer (`Kestrel-0.1.6-Setup.exe`)**: **`6.20 MB`** (LZMA2-compressed installer with Start Menu & optional Desktop shortcuts, clean uninstaller, and automatic in-place upgrades).
 - **Standalone Portable (`Kestrel.exe`)**: **`12.60 MB`** (single self-contained `.exe` — zero external files or dependencies).
 
 ---
@@ -182,7 +182,7 @@ Kestrel probes every ACPI WMI namespace (`LENOVO_GAMEZONE_DATA`, `LENOVO_OTHER_M
 ## Installation
 
 ### Option 1: Windows Setup Installer *(Recommended)*
-1. Download **`Kestrel-0.1.5-Setup.exe`** (`6.20 MB`) from the [**Latest Release**](https://github.com/kunal-has/Kestrel/releases/latest).
+1. Download **`Kestrel-0.1.6-Setup.exe`** (`6.20 MB`) from the [**Latest Release**](https://github.com/kunal-has/Kestrel/releases/latest).
 2. Run the installer (Administrator privileges are requested so Kestrel can talk directly to Lenovo ACPI WMI, EnergyDrv, and USB HID interfaces).
 3. Launch **Kestrel** from the Start Menu or Desktop shortcut.
 
