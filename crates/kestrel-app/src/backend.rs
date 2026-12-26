@@ -1037,8 +1037,8 @@ fn run_backend_thread(
     install_panic_safety_hook(Arc::clone(&sys.fan));
     spawn_ctrl_c_safety_listener(&rt_handle, Arc::clone(&sys.fan));
 
-    // Volume & display brightness watchers for the brief 900ms horizontal level bar overlay.
-    {
+    // Volume & display brightness watchers for the brief 900ms horizontal RGB level bar overlay.
+    if sys.report.device.lighting_tier.is_rgb() {
         let actor_vol = sys.lighting_actor.clone();
         spawn_volume_watcher(Arc::clone(&level_flag), move |v| {
             actor_vol.trigger_overlay(SystemEventOverlayKind::LevelPreview, None, v, false);

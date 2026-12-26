@@ -5,6 +5,8 @@ use crate::protocol::{FOUR_ZONE_REPORT_LEN, SPECTRUM_REPORT_LEN};
 
 /// ITE Tech Inc. USB Vendor ID used by Lenovo Legion/LOQ keyboard controllers.
 pub const ITE_VENDOR_ID: u16 = 0x048D;
+/// Lenovo USB Vendor ID (used by some internal LampArray / ThinkPad / Legion controllers).
+pub const LENOVO_VENDOR_ID: u16 = 0x17EF;
 /// Vendor-specific HID usage page & usage for Lenovo 4-Zone RGB (`0xC9xx` / `0xC6xx` PIDs).
 pub const USAGE_PAGE_FOUR_ZONE: u16 = 0xFF89;
 pub const USAGE_FOUR_ZONE: u16 = 0x00CC;
@@ -12,15 +14,17 @@ pub const USAGE_FOUR_ZONE: u16 = 0x00CC;
 pub const USAGE_PAGE_LAMP_ARRAY: u16 = 0x0059;
 pub const USAGE_LAMP_ARRAY: u16 = 0x0001;
 
-/// Returns EVERY `VID: 0x048D` interface (plus any LampArray) for Diagnostics display.
+/// Returns EVERY `VID: 0x048D` interface (plus any Lenovo/ITE LampArray) for Diagnostics display.
 pub fn list_all_048d_interfaces() -> HwResult<Vec<HidControllerInfo>> {
     let api = HidApi::new().map_err(|e| HwError::Hid(format!("hidapi init failed: {e}")))?;
     let mut all = Vec::new();
     for info in api.device_list() {
-        let is_ite = info.vendor_id() == ITE_VENDOR_ID;
-        let is_lamp =
-            info.usage_page() == USAGE_PAGE_LAMP_ARRAY && info.usage() == USAGE_LAMP_ARRAY;
-        if !is_ite && !is_lamp {
+        let vid = info.vendor_id();
+        let is_ite = vid == ITE_VENDOR_ID;
+        let is_lenovo_lamp = (vid == ITE_VENDOR_ID || vid == LENOVO_VENDOR_ID)
+            && info.usage_page() == USAGE_PAGE_LAMP_ARRAY
+            && info.usage() == USAGE_LAMP_ARRAY;
+        if !is_ite && !is_lenovo_lamp {
             continue;
         }
         let (detected_tier, feature_report_len) = classify_device(info, &api);
@@ -59,7 +63,12 @@ fn classify_device(
     let usage_page = info.usage_page();
     let usage = info.usage();
 
-    if usage_page == USAGE_PAGE_LAMP_ARRAY && usage == USAGE_LAMP_ARRAY {
+    // Only treat Lenovo/ITE LampArray devices as internal laptop lighting —
+    // never misclassify third-party RGB mice/headsets/keyboards as laptop RGB.
+    if (vid == ITE_VENDOR_ID || vid == LENOVO_VENDOR_ID)
+        && usage_page == USAGE_PAGE_LAMP_ARRAY
+        && usage == USAGE_LAMP_ARRAY
+    {
         return (KeyboardLightTier::LampArray24, Some(64));
     }
 
@@ -69,7 +78,10 @@ fn classify_device(
 
     // Exact verified match for Lenovo 4-Zone RGB (accepts any 0xC9xx / 0xC6xx PID).
     if usage_page == USAGE_PAGE_FOUR_ZONE && usage == USAGE_FOUR_ZONE {
-        return (KeyboardLightTier::FourZoneRgb, Some(FOUR_ZONE_REPORT_LEN));
+        if api.open_path(info.path()).is_ok() {
+            return (KeyboardLightTier::FourZoneRgb, Some(FOUR_ZONE_REPORT_LEN));
+        }
+        return (KeyboardLightTier::Unavailable, None);
     }
 
     // Probe any Lenovo ITE (`0x048D`) vendor-defined page for Per-Key Spectrum (960-byte 0x07 feature report)

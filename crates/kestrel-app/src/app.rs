@@ -100,8 +100,8 @@ impl KestrelApp {
     }
 
     fn show_lighting_tab(&self) -> bool {
-        !self.backend.ready
-            || self.backend.report.device.lighting_tier != KeyboardLightTier::Unavailable
+        self.backend.ready
+            && self.backend.report.device.lighting_tier != KeyboardLightTier::Unavailable
     }
 
     fn switch_tab(&mut self, tab: NavTab) {
@@ -193,10 +193,11 @@ impl KestrelApp {
             self.pending_trim_at = Some(Instant::now() + Duration::from_secs(3));
             let show_light =
                 self.backend.report.device.lighting_tier != KeyboardLightTier::Unavailable;
+            let show_rgb_tray = self.backend.report.device.lighting_tier.is_rgb();
             if let Ok(t) = TrayHandle::build(
                 self.backend.report.device.features.thermal_control_tier,
                 &self.backend.lighting_store,
-                show_light,
+                show_rgb_tray,
             ) {
                 self.tray = Some(t);
             }
@@ -365,9 +366,15 @@ impl KestrelApp {
 
                 let mut next_tab = None;
                 ui.spacing_mut().item_spacing.x = 4.0;
+                let is_white_only = self.backend.report.device.lighting_tier
+                    == KeyboardLightTier::WhiteBacklight;
                 for tab in tabs {
                     let active = self.active_tab == tab;
-                    let upper = tab.label().to_ascii_uppercase();
+                    let upper = if tab == NavTab::Lighting && is_white_only {
+                        "BACKLIGHT".to_string()
+                    } else {
+                        tab.label().to_ascii_uppercase()
+                    };
                     let font = theme::mono(10.0);
                     let galley = ui
                         .painter()

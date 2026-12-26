@@ -105,9 +105,11 @@ fn run_white_fx_loop(
     let mut last_dev_refresh = Instant::now() - Duration::from_secs(5);
     let mut cached_devices: Vec<AudioDeviceInfo> = Vec::new();
     let mut latest_temp_c: f32 = 45.0;
+    let mut avg_energy: f32 = 0.08;
+    let mut beat_hold_until: Instant = Instant::now() - Duration::from_secs(1);
 
-    // Safe EC rate-limit: max ~9 writes/sec prevents hammering Lenovo EC / WMI.
-    const MIN_WRITE_GAP: Duration = Duration::from_millis(110);
+    // Safe EC rate-limit: max ~10 writes/sec keeps music beats snappy without stressing firmware.
+    const MIN_WRITE_GAP: Duration = Duration::from_millis(95);
 
     loop {
         let is_music = cfg.effect == WhiteEffectKind::MusicPulse;
@@ -171,20 +173,37 @@ fn run_white_fx_loop(
         let target_level = match cfg.effect {
             WhiteEffectKind::Static => cfg.base_level,
             WhiteEffectKind::MusicPulse => {
-                let af = audio.step(dt, 10, 120, cfg.music_sensitivity.clamp(0.4, 2.5));
+                let sens = cfg.music_sensitivity.clamp(0.4, 2.5);
+                let af = audio.step(dt, 10, 120, sens);
                 bands = af.bands;
                 beat = af.beat;
-                let low_energy = (0.7 * af.bands[0] + 0.3 * af.bands[1]).max(af.beat * 0.92);
+
+                // Adaptive beat & groove envelope so single-lit white keyboards genuinely
+                // dance Off <-> Low <-> High on kicks, bass hits, and vocals at any volume.
+                let bass_kick = 0.72 * af.bands[0] + 0.28 * af.bands[1];
+                let overall = (af.bands[0] + af.bands[1] + af.bands[2] + af.bands[3]) * 0.25;
+                let alpha = (dt * 2.2).clamp(0.02, 0.25);
+                avg_energy = avg_energy * (1.0 - alpha) + bass_kick * alpha;
+                let transient = (bass_kick - avg_energy).max(0.0);
+
                 let hi_th = cfg.beat_threshold.clamp(0.20, 0.80);
-                let lo_th = (hi_th * 0.42).max(0.10);
-                if low_energy >= hi_th {
+                let is_silent = overall < 0.035 && af.beat < 0.08;
+                let beat_hit = !is_silent
+                    && (af.beat >= hi_th * 0.68
+                        || transient >= hi_th * 0.26
+                        || bass_kick >= (avg_energy * 1.24).max(hi_th));
+
+                if beat_hit {
+                    beat_hold_until = now + Duration::from_millis(125);
+                }
+
+                if is_silent {
+                    base_step
+                } else if now < beat_hold_until {
                     WhiteBacklightLevel::High
-                } else if low_energy >= lo_th {
-                    if base_step == WhiteBacklightLevel::Off {
-                        WhiteBacklightLevel::Low
-                    } else {
-                        WhiteBacklightLevel::High
-                    }
+                } else if overall >= 0.075 {
+                    // Between beats: drop to Low so every kick flashes cleanly to High.
+                    WhiteBacklightLevel::Low
                 } else {
                     base_step
                 }
@@ -241,7 +260,7 @@ fn run_white_fx_loop(
         }
 
         // Publish lightweight UI snapshot (~15 Hz during Music/Reactive, immediate on Static)
-        let need_pub = last_written == Some(target_level) && now.duration_since(last_pub) >= Duration::from_millis(65);
+        let need_pub = now.duration_since(last_pub) >= Duration::from_millis(65);
         if need_pub {
             last_pub = now;
             if is_music && now.duration_since(last_dev_refresh) >= Duration::from_secs(3) {
@@ -249,7 +268,7 @@ fn run_white_fx_loop(
                 cached_devices = audio.devices();
             }
             let _ = frame_tx.send(WhiteFxLiveFrame {
-                active_level: target_level,
+                active_level: last_written.unwrap_or(target_level),
                 audio_bands: bands,
                 audio_beat: beat,
                 audio_device_name: if is_music {
