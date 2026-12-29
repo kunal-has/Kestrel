@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-label="Kestrel — Ultra-Light Universal Hardware Control Center for All Lenovo Laptops">
+  <defs>
+    <radialGradient id="mist" cx="50%" cy="44%" r="55%">
+      <stop offset="0%" stop-color="#282622" stop-opacity="0.9"/>
+      <stop offset="55%" stop-color="#171715" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#121211" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="starGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="48%" stop-color="#EAE6DC"/>
+      <stop offset="100%" stop-color="#847F76"/>
+    </linearGradient>
+    <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#EAE6DC" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#EAE6DC" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#121211" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.65" fill="#EAE6DC" fill-opacity="0.06"/>
+    </pattern>
+  </defs>
+
+  <!-- Base Background -->
+  <rect width="1280" height="420" fill="#121211"/>
+  <rect width="1280" height="420" fill="url(#mist)"/>
+  <rect width="1280" height="420" fill="url(#dotGrid)"/>
+
+  <!-- Outer Hairline Frame -->
+  <rect x="16" y="16" width="1248" height="388" fill="none" stroke="#EAE6DC" stroke-opacity="0.14" stroke-width="1"/>
+
+  <!-- Swiss 4-Corner Reticle Brackets -->
+  <g stroke="#EAE6DC" stroke-opacity="0.45" stroke-width="1.2" fill="none">
+    <path d="M16 32 V16 H32"/>
+    <path d="M1248 16 H1264 V32"/>
+    <path d="M16 388 V404 H32"/>
+    <path d="M1248 404 H1264 V388"/>
+  </g>
+
+  <!-- Top Metadata Strip -->
+  <line x1="16" y1="60" x2="1264" y2="60" stroke="#EAE6DC" stroke-opacity="0.11" stroke-width="1"/>
+  <text x="40" y="42" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" letter-spacing="3">KESTREL // UNIVERSAL LENOVO CONTROL</text>
+  <text x="640" y="42" text-anchor="middle" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" letter-spacing="3">V0.1.6 · WINDOWS 10 / 11 X64</text>
+  <text x="1240" y="42" text-anchor="end" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" letter-spacing="3">PURE RUST + DX12</text>
+
+  <!-- Ambient Starlight Glow & Emblem -->
+  <circle cx="640" cy="144" r="88" fill="url(#starGlow)"/>
+  <circle cx="640" cy="144" r="46" fill="none" stroke="#EAE6DC" stroke-opacity="0.12" stroke-width="1"/>
+  <circle cx="640" cy="144" r="32" fill="none" stroke="#EAE6DC" stroke-opacity="0.08" stroke-width="1" stroke-dasharray="2 4"/>
+  <!-- 4-Point Kestrel Star Emblem -->
+  <path d="M640 108 L647 137 L676 144 L647 151 L640 180 L633 151 L604 144 L633 137 Z" fill="url(#starGrad)"/>
+  <circle cx="640" cy="144" r="3.5" fill="#121211"/>
+
+  <!-- Subtle Starlight Motes -->
+  <g fill="#EAE6DC">
+    <circle cx="220" cy="126" r="1.1" fill-opacity="0.35"/>
+    <circle cx="340" cy="175" r="0.9" fill-opacity="0.22"/>
+    <circle cx="468" cy="112" r="1.2" fill-opacity="0.3"/>
+    <circle cx="812" cy="118" r="1.1" fill-opacity="0.28"/>
+    <circle cx="945" cy="168" r="0.9" fill-opacity="0.22"/>
+    <circle cx="1064" cy="130" r="1.2" fill-opacity="0.35"/>
+  </g>
+
+  <!-- Wordmark & Tagline -->
+  <text x="640" y="238" text-anchor="middle" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="52" font-weight="600" letter-spacing="18">KESTREL</text>
+  <text x="640" y="274" text-anchor="middle" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="3.5">ULTRA-LIGHT HARDWARE CONTROL CENTER FOR ALL LENOVO LAPTOPS</text>
+  <text x="640" y="298" text-anchor="middle" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" letter-spacing="2.2">LEGION · LOQ · IDEAPAD · YOGA · SLIM · THINKBOOK · THINKPAD · V-SERIES</text>
+
+  <!-- Bottom 4-Column Architectural Metric Grid -->
+  <line x1="16" y1="328" x2="1264" y2="328" stroke="#EAE6DC" stroke-opacity="0.12" stroke-width="1"/>
+  <line x1="328" y1="328" x2="328" y2="404" stroke="#EAE6DC" stroke-opacity="0.11" stroke-width="1"/>
+  <line x1="640" y1="328" x2="640" y2="404" stroke="#EAE6DC" stroke-opacity="0.11" stroke-width="1"/>
+  <line x1="952" y1="328" x2="952" y2="404" stroke="#EAE6DC" stroke-opacity="0.11" stroke-width="1"/>
+
+  <!-- Col 1 -->
+  <text x="172" y="362" text-anchor="middle" fill="#34D374" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="2">10–15 MB</text>
+  <text x="172" y="384" text-anchor="middle" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="2.5">IDLE TRAY RAM</text>
+
+  <!-- Col 2 -->
+  <text x="484" y="362" text-anchor="middle" fill="#38D9F0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="2">GPU TUNING</text>
+  <text x="484" y="384" text-anchor="middle" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="2.5">D3COLD-SAFE · NVAPI / NVML</text>
+
+  <!-- Col 3 -->
+  <text x="796" y="362" text-anchor="middle" fill="#F5A828" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="2">60 HZ STUDIO</text>
+  <text x="796" y="384" text-anchor="middle" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="2.5">12 RGB FX · MUSIC · SCREEN</text>
+
+  <!-- Col 4 -->
+  <text x="1108" y="362" text-anchor="middle" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="2">0% TELEMETRY</text>
+  <text x="1108" y="384" text-anchor="middle" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="2.5">6.20 MB SETUP · STANDALONE</text>
+</svg>

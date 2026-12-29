@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="24" viewBox="0 0 1280 24" role="presentation">
+  <line x1="0" y1="12" x2="616" y2="12" stroke="#847F76" stroke-opacity="0.28" stroke-width="1"/>
+  <path d="M640 4 L642.5 9.5 L648 12 L642.5 14.5 L640 20 L637.5 14.5 L632 12 L637.5 9.5 Z" fill="#EAE6DC" fill-opacity="0.5"/>
+  <line x1="664" y1="12" x2="1280" y2="12" stroke="#847F76" stroke-opacity="0.28" stroke-width="1"/>
+</svg>

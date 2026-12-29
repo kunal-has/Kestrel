@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="Kestrel Pure Rust System Architecture">
+  <rect width="1280" height="360" fill="#121211"/>
+  <rect x="16" y="16" width="1248" height="328" fill="#171715" stroke="#EAE6DC" stroke-opacity="0.14" stroke-width="1"/>
+
+  <!-- Header -->
+  <line x1="16" y1="56" x2="1264" y2="56" stroke="#EAE6DC" stroke-opacity="0.11" stroke-width="1"/>
+  <text x="40" y="40" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="2.8">KESTREL ARCHITECTURE</text>
+  <text x="1240" y="40" text-anchor="end" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" letter-spacing="2">8 RUST CRATES · SINGLE BINARY</text>
+
+  <!-- Node 1: UI Shell -->
+  <rect x="44" y="130" width="248" height="140" fill="#121211" stroke="#EAE6DC" stroke-opacity="0.26" stroke-width="1"/>
+  <rect x="44" y="130" width="248" height="3" fill="#EAE6DC"/>
+  <text x="64" y="160" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="2">01 · DESKTOP SHELL</text>
+  <text x="64" y="186" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" letter-spacing="1.2">KESTREL UI</text>
+  <text x="64" y="210" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">egui + DX12 LowPower</text>
+  <text x="64" y="228" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">0 Hz hidden in tray</text>
+  <text x="64" y="246" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Auto working-set trim</text>
+
+  <!-- Connector 1 -> 2 -->
+  <line x1="292" y1="200" x2="348" y2="200" stroke="#EAE6DC" stroke-opacity="0.45" stroke-width="1.2"/>
+  <polygon points="348,196 356,200 348,204" fill="#EAE6DC" fill-opacity="0.7"/>
+  <polygon points="300,196 292,200 300,204" fill="#EAE6DC" fill-opacity="0.7"/>
+
+  <!-- Node 2: Async Hardware Backend -->
+  <rect x="356" y="114" width="268" height="172" fill="#121211" stroke="#EAE6DC" stroke-opacity="0.32" stroke-width="1"/>
+  <rect x="356" y="114" width="268" height="3" fill="#34D374"/>
+  <text x="376" y="144" fill="#34D374" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="2">02 · CORE RUNTIME</text>
+  <text x="376" y="170" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" letter-spacing="1.2">ASYNC BACKEND</text>
+  <text x="376" y="196" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">1-Worker 512 KB Tokio</text>
+  <text x="376" y="216" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Unified 1s / 3s WMI sweep</text>
+  <text x="376" y="236" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">AC/DC event automation</text>
+  <text x="376" y="256" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Atomic self-updater</text>
+
+  <!-- Branch Bus from Node 2 -->
+  <line x1="624" y1="200" x2="668" y2="200" stroke="#EAE6DC" stroke-opacity="0.35" stroke-width="1.2"/>
+  <line x1="668" y1="100" x2="668" y2="300" stroke="#EAE6DC" stroke-opacity="0.35" stroke-width="1.2"/>
+  <line x1="668" y1="100" x2="704" y2="100" stroke="#F5A828" stroke-opacity="0.7" stroke-width="1.2"/>
+  <line x1="668" y1="166" x2="704" y2="166" stroke="#38D9F0" stroke-opacity="0.7" stroke-width="1.2"/>
+  <line x1="668" y1="234" x2="704" y2="234" stroke="#5294FF" stroke-opacity="0.7" stroke-width="1.2"/>
+  <line x1="668" y1="300" x2="704" y2="300" stroke="#34D374" stroke-opacity="0.7" stroke-width="1.2"/>
+
+  <!-- Subsystem 1: Thermal & Fans -->
+  <rect x="704" y="74" width="246" height="52" fill="#121211" stroke="#EAE6DC" stroke-opacity="0.18" stroke-width="1"/>
+  <rect x="704" y="74" width="3" height="52" fill="#F5A828"/>
+  <text x="720" y="96" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1">FAN &amp; SAFETY ENGINE</text>
+  <text x="720" y="114" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">10-pt curve · BIOS recovery</text>
+  <line x1="950" y1="100" x2="988" y2="100" stroke="#EAE6DC" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="988" y="74" width="248" height="52" fill="#1C1C1A" stroke="#EAE6DC" stroke-opacity="0.16" stroke-width="1"/>
+  <text x="1004" y="96" fill="#F5A828" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1">LENOVO ACPI / WMI</text>
+  <text x="1004" y="114" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">GameZone · ITS · PawnIO EC</text>
+
+  <!-- Subsystem 2: GPU Tuning -->
+  <rect x="704" y="140" width="246" height="52" fill="#121211" stroke="#EAE6DC" stroke-opacity="0.18" stroke-width="1"/>
+  <rect x="704" y="140" width="3" height="52" fill="#38D9F0"/>
+  <text x="720" y="162" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1">GPU TUNING STUDIO</text>
+  <text x="720" y="180" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Clocks · Power · Temp · 3 Slots</text>
+  <line x1="950" y1="166" x2="988" y2="166" stroke="#EAE6DC" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="988" y="140" width="248" height="52" fill="#1C1C1A" stroke="#EAE6DC" stroke-opacity="0.16" stroke-width="1"/>
+  <text x="1004" y="162" fill="#38D9F0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1">NVAPI + NVML (D3COLD)</text>
+  <text x="1004" y="180" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">PCIe power-state gated</text>
+
+  <!-- Subsystem 3: 60 Hz Lighting -->
+  <rect x="704" y="208" width="246" height="52" fill="#121211" stroke="#EAE6DC" stroke-opacity="0.18" stroke-width="1"/>
+  <rect x="704" y="208" width="3" height="52" fill="#5294FF"/>
+  <text x="720" y="230" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1">60 HZ LIGHTING ACTOR</text>
+  <text x="720" y="248" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">WASAPI FFT · GDI Ambilight</text>
+  <line x1="950" y1="234" x2="988" y2="234" stroke="#EAE6DC" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="988" y="208" width="248" height="52" fill="#1C1C1A" stroke="#EAE6DC" stroke-opacity="0.16" stroke-width="1"/>
+  <text x="1004" y="230" fill="#5294FF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1">USB HID RGB / WHITE</text>
+  <text x="1004" y="248" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Per-Key · 0x048D · LampArray</text>
+
+  <!-- Subsystem 4: Power & Hardware -->
+  <rect x="704" y="274" width="246" height="52" fill="#121211" stroke="#EAE6DC" stroke-opacity="0.18" stroke-width="1"/>
+  <rect x="704" y="274" width="3" height="52" fill="#34D374"/>
+  <text x="720" y="296" fill="#EAE6DC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1">POWER &amp; DISPLAY</text>
+  <text x="720" y="314" fill="#847F76" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Battery caps · Hz · Conflict Guard</text>
+  <line x1="950" y1="300" x2="988" y2="300" stroke="#EAE6DC" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="988" y="274" width="248" height="52" fill="#1C1C1A" stroke="#EAE6DC" stroke-opacity="0.16" stroke-width="1"/>
+  <text x="1004" y="296" fill="#34D374" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1">ENERGYDRV &amp; WIN32</text>
+  <text x="1004" y="314" fill="#BFB9AD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">AcpiVpc · PWRMGRV · SetupAPI</text>
+</svg>

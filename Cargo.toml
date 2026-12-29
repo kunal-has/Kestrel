@@ -1,0 +1,83 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/hw-core",
+    "crates/hw-wmi",
+    "crates/hw-energydrv",
+    "crates/hw-ec",
+    "crates/hw-power",
+    "crates/hw-fan",
+    "crates/hw-keyboard",
+    "crates/kestrel-app",
+]
+
+[workspace.package]
+version = "0.1.6"
+edition = "2021"
+authors = ["Kunal <https://github.com/kunal-has>"]
+license = "MIT OR Apache-2.0"
+homepage = "https://github.com/kunal-has"
+repository = "https://github.com/kunal-has/Kestrel"
+
+[workspace.dependencies]
+hw-core = { path = "crates/hw-core" }
+hw-wmi = { path = "crates/hw-wmi" }
+hw-energydrv = { path = "crates/hw-energydrv" }
+hw-ec = { path = "crates/hw-ec" }
+hw-power = { path = "crates/hw-power" }
+hw-fan = { path = "crates/hw-fan" }
+hw-keyboard = { path = "crates/hw-keyboard" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
+futures-util = "0.3"
+chrono = { version = "0.4", features = ["serde"] }
+parking_lot = "0.12"
+async-trait = "0.1"
+
+# Windows-native hardware dependencies
+wmi = "0.18"
+hidapi = "2.6"
+rustfft = "6.4"
+windows = { version = "0.62", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_System_Wmi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Desktop shell (DX12 wgpu backend; unused accesskit/default-font features omitted)
+eframe = { version = "0.38.1", default-features = false, features = ["clipboard", "wgpu"] }
+tray-icon = "0.29.0"
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

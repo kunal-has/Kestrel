@@ -1,0 +1,19 @@
+[package]
+name = "hw-wmi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hw-core.workspace = true
+serde.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+chrono.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+async-trait.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+wmi.workspace = true
+windows.workspace = true

@@ -1,0 +1,26 @@
+{
+  "name": "Kestrel — Lenovo Hardware Control",
+  "short_name": "Kestrel",
+  "description": "Standalone pure-Rust hardware control center for all Lenovo laptops. 10–15 MB RAM, 10-point EC fan curves, 60 Hz RGB & White Music Pulse, native NVAPI GPU tuning.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121211",
+  "theme_color": "#121211",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

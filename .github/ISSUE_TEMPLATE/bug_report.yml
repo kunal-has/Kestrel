@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a hardware compatibility issue, UI bug, or unexpected behavior in Kestrel
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Lenovo Laptop Model
+      description: Exact model name / product ID (shown in Kestrel → Diagnostics)
+      placeholder: "e.g., Lenovo LOQ 15IRX9 (83DV) / Legion Slim 5 / ThinkPad T14 Gen 4"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kestrel Version & Windows Build
+      placeholder: "e.g., v0.1.6 · Windows 11 24H2 x64"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Module
+      options:
+        - Overview / Telemetry
+        - Thermal & Fan Curves
+        - GPU Tuning Studio
+        - Lighting Studio (RGB / White)
+        - Power & Battery Automation
+        - Hardware / Display / Updater
+        - Diagnostics / Conflict Guard
+        - Installer / Autostart
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic Export (Optional)
+      description: Paste relevant snippets from Kestrel → Diagnostics → Export JSON (no personal data is included).
+      render: json

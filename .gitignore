@@ -1,0 +1,10 @@
+/target/
+/dist/
+/website/node_modules/
+/website/dist/
+Kestrel.exe
+Kestrel.prev*.exe
+*.pdb
+*.log
+.DS_Store
+Thumbs.db

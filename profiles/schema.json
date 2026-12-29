@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kestrel PawnIO EC Register Profile",
+  "type": "object",
+  "required": ["profile_id", "display_name", "match", "ec_module", "registers", "safety"],
+  "properties": {
+    "profile_id": { "type": "string" },
+    "display_name": { "type": "string" },
+    "verified": { "type": "boolean", "default": false },
+    "match": {
+      "type": "object",
+      "properties": {
+        "system_family_contains": { "type": "array", "items": { "type": "string" } },
+        "product_name_contains": { "type": "array", "items": { "type": "string" } },
+        "bios_prefix": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ec_module": {
+      "type": "string",
+      "description": "PawnIO bytecode module filename (e.g. LpcACPIEC.bin). Never WinRing0."
+    },
+    "registers": {
+      "type": "object",
+      "required": ["fan1_rpm_low", "fan1_rpm_high", "cpu_temp"],
+      "properties": {
+        "cpu_temp": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "gpu_temp": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "fan1_rpm_low": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "fan1_rpm_high": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "fan2_rpm_low": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "fan2_rpm_high": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "fan1_duty_write": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "fan2_duty_write": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "fan_mode_select": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "fan_mode_auto_value": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "fan_mode_manual_value": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "rpm_endianness": { "type": "string", "enum": ["little", "big"] },
+        "rpm_scale": { "type": "number", "exclusiveMinimum": 0 },
+        "duty_min": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "duty_max": { "type": "integer", "minimum": 0, "maximum": 255 }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "required": ["cpu_force_max_c", "gpu_force_max_c", "allow_zero_rpm"],
+      "properties": {
+        "cpu_force_max_c": { "type": "integer", "minimum": 60, "maximum": 95 },
+        "gpu_force_max_c": { "type": "integer", "minimum": 60, "maximum": 90 },
+        "allow_zero_rpm": { "type": "boolean" },
+        "write_enabled": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

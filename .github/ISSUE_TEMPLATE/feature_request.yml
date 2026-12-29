@@ -1,0 +1,24 @@
+name: Feature / Hardware Support Request
+description: Suggest a new capability or request support for a specific Lenovo model
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Lenovo Laptop Model (if hardware-specific)
+      placeholder: "e.g., ThinkPad X1 Carbon Gen 12 / Legion 7i Gen 9"
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the workflow or hardware control you need.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How would you expect this to behave in Kestrel?
+    validations:
+      required: true

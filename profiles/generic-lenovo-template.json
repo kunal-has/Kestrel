@@ -1,0 +1,34 @@
+{
+  "profile_id": "generic-lenovo-readonly-template",
+  "display_name": "Generic Lenovo EC Template (Read-Only Reference)",
+  "verified": false,
+  "match": {
+    "system_family_contains": [],
+    "product_name_contains": [],
+    "bios_prefix": []
+  },
+  "ec_module": "LpcACPIEC.bin",
+  "registers": {
+    "cpu_temp": 182,
+    "gpu_temp": 183,
+    "fan1_rpm_low": 254,
+    "fan1_rpm_high": 255,
+    "fan2_rpm_low": null,
+    "fan2_rpm_high": null,
+    "fan1_duty_write": null,
+    "fan2_duty_write": null,
+    "fan_mode_select": null,
+    "fan_mode_auto_value": 0,
+    "fan_mode_manual_value": 1,
+    "rpm_endianness": "little",
+    "rpm_scale": 1.0,
+    "duty_min": 0,
+    "duty_max": 100
+  },
+  "safety": {
+    "cpu_force_max_c": 92,
+    "gpu_force_max_c": 84,
+    "allow_zero_rpm": false,
+    "write_enabled": false
+  }
+}
