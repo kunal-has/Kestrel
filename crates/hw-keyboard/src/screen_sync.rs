@@ -27,6 +27,16 @@ pub struct ScreenSyncConfig {
     pub smoothness_ms: u16,
     pub ignore_black_bars: bool,
     pub area: CaptureArea,
+    /// Zones with brightness at or below this threshold (`0.0..=0.25`) turn completely off (`#000000`).
+    pub black_threshold: f32,
+    /// Per-channel LED perceptual gamma (`1.0..=3.0`) matching PWM LEDs to sRGB monitors.
+    pub gamma: f32,
+    /// Per-channel color correction gains (`0.40..=1.20`).
+    pub red_gain: f32,
+    pub green_gain: f32,
+    pub blue_gain: f32,
+    /// Color temperature shift (`-1.0` cool .. `0.0` neutral .. `+1.0` warm).
+    pub temperature: f32,
 }
 
 impl Default for ScreenSyncConfig {
@@ -36,6 +46,12 @@ impl Default for ScreenSyncConfig {
             smoothness_ms: 100,
             ignore_black_bars: true,
             area: CaptureArea::FullScreen,
+            black_threshold: 0.08,
+            gamma: 1.8,
+            red_gain: 1.0,
+            green_gain: 0.90,
+            blue_gain: 0.82,
+            temperature: 0.0,
         }
     }
 }
@@ -64,8 +80,8 @@ impl ScreenSyncEngine {
             shared: Arc::new(ScreenSharedWrap {
                 data: Mutex::new(ScreenShared {
                     config: ScreenSyncConfig::default(),
-                    raw_cols: [LinearRgb::new(0.08, 0.12, 0.20); 4],
-                    smoothed_cols: [LinearRgb::new(0.08, 0.12, 0.20); 4],
+                    raw_cols: [LinearRgb::BLACK; 4],
+                    smoothed_cols: [LinearRgb::BLACK; 4],
                     latest_sample_srgb: None,
                     running: AtomicBool::new(true),
                 }),
@@ -96,7 +112,12 @@ impl ScreenSyncEngine {
         let mut out = [LinearRgb::BLACK; 4];
 
         for (i, slot) in out.iter_mut().enumerate() {
-            let next = g.smoothed_cols[i].lerp(g.raw_cols[i], alpha);
+            let target = g.raw_cols[i];
+            let mut next = g.smoothed_cols[i].lerp(target, alpha);
+            // Snap cleanly to true zero when fading into black so LEDs turn completely off.
+            if target == LinearRgb::BLACK && next.r.max(next.g).max(next.b) < 0.0025 {
+                next = LinearRgb::BLACK;
+            }
             g.smoothed_cols[i] = next;
             *slot = next;
         }
@@ -172,7 +193,20 @@ pub fn extract_vibrant_four_zones_ex(
         }
     }
 
-    let vib = cfg.vibrance.clamp(1.0, 2.0);
+    let vib = cfg.vibrance.clamp(0.5, 2.5);
+    let black_th = cfg.black_threshold.clamp(0.0, 0.25);
+    let gamma = cfg.gamma.clamp(1.0, 3.0);
+    let temp = cfg.temperature.clamp(-1.0, 1.0);
+    let (temp_r, temp_g, temp_b) = if temp >= 0.0 {
+        (1.0 + 0.10 * temp, 1.0 - 0.07 * temp, 1.0 - 0.26 * temp)
+    } else {
+        let cool = -temp;
+        (1.0 - 0.24 * cool, 1.0 - 0.05 * cool, 1.0 + 0.10 * cool)
+    };
+    let r_gain = (cfg.red_gain.clamp(0.40, 1.20) * temp_r).clamp(0.20, 1.35);
+    let g_gain = (cfg.green_gain.clamp(0.40, 1.20) * temp_g).clamp(0.20, 1.35);
+    let b_gain = (cfg.blue_gain.clamp(0.40, 1.20) * temp_b).clamp(0.20, 1.35);
+
     let mut srgb_out = [RgbColor::BLACK; 4];
     let mut lin_out = [LinearRgb::BLACK; 4];
 
@@ -181,6 +215,10 @@ pub fn extract_vibrant_four_zones_ex(
         let x0 = z * 16;
         let x1 = x0 + 16;
 
+        let mut px_count = 0.0f32;
+        let mut mean_val_sum = 0.0f32;
+        let mut mean_lum_sum = 0.0f32;
+        let mut active_px = 0.0f32;
         let mut w_sum = 0.0f32;
         let mut cos_sum = 0.0f32;
         let mut sin_sum = 0.0f32;
@@ -192,39 +230,114 @@ pub fn extract_vibrant_four_zones_ex(
             for x in x0..x1 {
                 let c = grid[y * GRID_W + x];
                 let (h, s, v) = c.to_hsv();
-                let w = (s * s + 0.10) * v.clamp(0.05, 1.0);
-                let hr = h.to_radians();
-                cos_sum += hr.cos() * w * s;
-                sin_sum += hr.sin() * w * s;
-                sat_sum += s * w;
-                val_sum += v * w;
-                rgb_sum[0] += (c.r as f32 / 255.0) * w;
-                rgb_sum[1] += (c.g as f32 / 255.0) * w;
-                rgb_sum[2] += (c.b as f32 / 255.0) * w;
-                w_sum += w;
+                px_count += 1.0;
+                mean_val_sum += v;
+                mean_lum_sum += lum(c);
+                if v > black_th {
+                    active_px += 1.0;
+                }
+                // Weight by chroma & squared brightness so pure black pixels don't skew hue,
+                // while overall zone darkness is tracked accurately via mean_val / mean_lum.
+                let w = (s * s + 0.08) * (v * v);
+                if w > 1e-6 {
+                    let hr = h.to_radians();
+                    cos_sum += hr.cos() * w * s;
+                    sin_sum += hr.sin() * w * s;
+                    sat_sum += s * w;
+                    val_sum += v * w;
+                    rgb_sum[0] += (c.r as f32 / 255.0) * w;
+                    rgb_sum[1] += (c.g as f32 / 255.0) * w;
+                    rgb_sum[2] += (c.b as f32 / 255.0) * w;
+                    w_sum += w;
+                }
             }
         }
 
-        let srgb = if w_sum <= 1e-5 {
-            RgbColor::new(12, 16, 24)
+        let mean_val = if px_count > 0.0 {
+            mean_val_sum / px_count
         } else {
+            0.0
+        };
+        let mean_lum = if px_count > 0.0 {
+            mean_lum_sum / px_count
+        } else {
+            0.0
+        };
+        let active_frac = if px_count > 0.0 {
+            active_px / px_count
+        } else {
+            0.0
+        };
+
+        // True black cutoff: dark/black screen regions turn the keyboard LEDs completely OFF.
+        let effective_val = if w_sum <= 1e-5 {
+            0.0
+        } else {
+            let weighted_val = (val_sum / w_sum).clamp(0.0, 1.0);
+            // Blend zone average brightness with vibrant-weighted brightness scaled by active area
+            // so a 95% black screen with a tiny taskbar icon stays dark/off, while colorful scenes pop.
+            let coverage = active_frac.sqrt().clamp(0.0, 1.0);
+            (mean_val * 0.55 + weighted_val * coverage * 0.45).clamp(0.0, 1.0)
+        };
+
+        let srgb = if w_sum <= 1e-5
+            || (effective_val <= black_th && mean_lum <= black_th * 1.1)
+            || active_frac < 0.015
+        {
+            RgbColor::BLACK
+        } else {
+            // Smoothly remap [black_th .. 1.0] -> [0.0 .. 1.0] so transitions out of black never jump.
+            let remapped_val = if black_th > 1e-4 {
+                ((effective_val - black_th) / (1.0 - black_th)).clamp(0.0, 1.0)
+            } else {
+                effective_val
+            };
             let avg_sat = (sat_sum / w_sum).clamp(0.0, 1.0);
-            let avg_val = (val_sum / w_sum).clamp(0.0, 1.0);
-            if avg_sat < 0.09 {
-                // Keep genuinely neutral white/gray/dark scenes accurate.
-                RgbColor::new(
-                    ((rgb_sum[0] / w_sum).clamp(0.0, 1.0) * 255.0).round() as u8,
-                    ((rgb_sum[1] / w_sum).clamp(0.0, 1.0) * 255.0).round() as u8,
-                    ((rgb_sum[2] / w_sum).clamp(0.0, 1.0) * 255.0).round() as u8,
-                )
+            let base = if avg_sat < 0.08 {
+                // Keep genuinely neutral white/gray scenes accurate without hue drift.
+                let r_n = (rgb_sum[0] / w_sum).clamp(0.0, 1.0);
+                let g_n = (rgb_sum[1] / w_sum).clamp(0.0, 1.0);
+                let b_n = (rgb_sum[2] / w_sum).clamp(0.0, 1.0);
+                let cur_v = r_n.max(g_n).max(b_n).max(1e-4);
+                let k = remapped_val / cur_v;
+                [
+                    (r_n * k).clamp(0.0, 1.0),
+                    (g_n * k).clamp(0.0, 1.0),
+                    (b_n * k).clamp(0.0, 1.0),
+                ]
             } else {
                 let hue = sin_sum.atan2(cos_sum).to_degrees().rem_euclid(360.0);
-                let boosted_sat = (1.0 - (1.0 - avg_sat).powf(vib)).clamp(0.0, 1.0);
-                RgbColor::from_hsv(hue, boosted_sat, avg_val.max(0.08))
+                let boosted_sat = if vib >= 1.0 {
+                    (1.0 - (1.0 - avg_sat).powf(vib)).clamp(0.0, 1.0)
+                } else {
+                    (avg_sat * vib).clamp(0.0, 1.0)
+                };
+                let c = RgbColor::from_hsv(hue, boosted_sat, remapped_val);
+                [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0]
+            };
+
+            // Per-channel LED gamma + RGB white-balance / temperature correction so PWM keyboard
+            // LEDs match sRGB monitor colors (deep oranges, true whites, crisp blacks).
+            let cr = (base[0].powf(gamma) * r_gain).clamp(0.0, 1.0);
+            let cg = (base[1].powf(gamma) * g_gain).clamp(0.0, 1.0);
+            let cb = (base[2].powf(gamma) * b_gain).clamp(0.0, 1.0);
+
+            if cr.max(cg).max(cb) < 0.004 {
+                RgbColor::BLACK
+            } else {
+                RgbColor::new(
+                    (cr * 255.0).round().clamp(0.0, 255.0) as u8,
+                    (cg * 255.0).round().clamp(0.0, 255.0) as u8,
+                    (cb * 255.0).round().clamp(0.0, 255.0) as u8,
+                )
             }
         };
         srgb_out[z] = srgb;
-        lin_out[z] = LinearRgb::from_srgb(srgb);
+        lin_out[z] = if srgb == RgbColor::BLACK {
+            LinearRgb::BLACK
+        } else {
+            LinearRgb::from_srgb(srgb)
+        };
     }
 
     (srgb_out, lin_out)
@@ -379,13 +492,48 @@ mod tests {
                 };
             }
         }
-        let (srgb, _) = extract_vibrant_four_zones(&grid, 1.5);
-        assert!(srgb[0].r > 180 && srgb[0].g < 80);
+        let cfg = ScreenSyncConfig {
+            vibrance: 1.5,
+            red_gain: 1.0,
+            green_gain: 1.0,
+            blue_gain: 1.0,
+            gamma: 1.4,
+            ..Default::default()
+        };
+        let (srgb, _) = extract_vibrant_four_zones_ex(&grid, &cfg);
+        assert!(srgb[0].r > 150 && srgb[0].g < 40);
         // Neutral zone stays neutral white
         assert!((srgb[1].r as i16 - srgb[1].b as i16).abs() < 15);
         // Blue dominates Zone 2 despite gray pixels
-        assert!(srgb[2].b > srgb[2].r + 50);
-        assert!(srgb[3].g > 170);
+        assert!(srgb[2].b > srgb[2].r + 40);
+        assert!(srgb[3].g > 130);
+    }
+
+    #[test]
+    fn pure_black_and_near_black_screen_turns_leds_completely_off() {
+        let black_grid = [RgbColor::BLACK; GRID_W * GRID_H];
+        let (srgb, lin) = extract_vibrant_four_zones(&black_grid, 1.5);
+        assert_eq!(srgb, [RgbColor::BLACK; 4]);
+        assert_eq!(lin, [LinearRgb::BLACK; 4]);
+
+        // Near-black dark cinema compression noise (RGB 12, 12, 14) should also turn completely off.
+        let near_black = [RgbColor::new(12, 12, 14); GRID_W * GRID_H];
+        let (srgb2, _) = extract_vibrant_four_zones(&near_black, 1.5);
+        assert_eq!(srgb2, [RgbColor::BLACK; 4]);
+    }
+
+    #[test]
+    fn led_gamma_and_rgb_gains_keep_orange_rich_not_yellow() {
+        let orange_grid = [RgbColor::new(255, 128, 0); GRID_W * GRID_H];
+        let (srgb, _) = extract_vibrant_four_zones(&orange_grid, 1.5);
+        // Red stays near max while green is gamma-curved + tamed so PWM LED looks rich orange.
+        assert!(srgb[0].r > 230, "expected strong red, got {:?}", srgb[0]);
+        assert!(
+            srgb[0].g < 90 && srgb[0].g > 25,
+            "expected rich orange green channel, got {:?}",
+            srgb[0]
+        );
+        assert_eq!(srgb[0].b, 0);
     }
 
     #[test]
@@ -402,10 +550,11 @@ mod tests {
             smoothness_ms: 100,
             ignore_black_bars: true,
             area: CaptureArea::BottomEdge,
+            ..Default::default()
         };
         let (srgb, _) = extract_vibrant_four_zones_ex(&grid, &cfg);
         for c in &srgb {
-            assert!(c.r > 180 && c.b < 80);
+            assert!(c.r > 150 && c.b < 40);
         }
     }
 }

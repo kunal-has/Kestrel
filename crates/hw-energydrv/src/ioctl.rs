@@ -8,10 +8,19 @@ pub const ENERGYDRV_PATH: &str = r"\\.\EnergyDrv";
 pub const IOCTL_BATTERY_CHARGE_MODE: u32 = 0x8310_20F8;
 /// HALS / SALS system hardware toggles (Fn Lock, Always-On USB).
 pub const IOCTL_SYSTEM_SETTINGS: u32 = 0x8310_20E8;
-/// Ancillary platform state query/write (keyboard white backlight on supported models).
+/// Ancillary platform state query/write (legacy fallback on some older models).
 pub const IOCTL_PLATFORM_BACKLIGHT: u32 = 0x8310_20F4;
+/// Standard Lenovo ACPI EnergyDrv KBLC white keyboard backlight IOCTL (IdeaPad/Yoga/ThinkBook/LOQ/Legion).
+pub const IOCTL_ENERGY_KEYBOARD: u32 = 0x8310_2144;
 /// Ancillary thermal/fan control fallback on IdeaPad/Yoga firmware.
 pub const IOCTL_THERMAL_FALLBACK: u32 = 0x8310_20C0;
+
+/// Selectors for `IOCTL_ENERGY_KEYBOARD` (`0x83102144`, Lenovo KBLC).
+pub const KBLC_CAPABILITY: u32 = 0x01;
+pub const KBLC_GET_2LEVEL: u32 = 0x22;
+pub const KBLC_SET_2LEVEL_BASE: u32 = 0x23;
+pub const KBLC_GET_3LEVEL: u32 = 0x32;
+pub const KBLC_SET_3LEVEL_BASE: u32 = 0x33;
 
 /// Selectors for `IOCTL_BATTERY_CHARGE_MODE` (`0x831020F8`).
 pub const GBMD_QUERY: u32 = 0xFF;
@@ -177,8 +186,17 @@ pub fn probe_energydrv() -> EnergyDrvStatus {
         status.fn_lock_supported = true;
     }
 
-    if dev.ioctl_u32(IOCTL_PLATFORM_BACKLIGHT, 0xFF).is_ok() {
-        status.white_backlight_supported = true;
+    if let Ok(cap) = dev.ioctl_u32(IOCTL_ENERGY_KEYBOARD, KBLC_CAPABILITY) {
+        let valid_cap = cap != 0 && cap != u32::MAX && (cap & 0x01) != 0;
+        let query_ok = dev
+            .ioctl_u32(IOCTL_ENERGY_KEYBOARD, KBLC_GET_3LEVEL)
+            .is_ok_and(|v| v != u32::MAX)
+            || dev
+                .ioctl_u32(IOCTL_ENERGY_KEYBOARD, KBLC_GET_2LEVEL)
+                .is_ok_and(|v| v != u32::MAX);
+        if valid_cap || query_ok {
+            status.white_backlight_supported = true;
+        }
     }
 
     if dev.ioctl_u32(IOCTL_THERMAL_FALLBACK, 0xFF).is_ok() {

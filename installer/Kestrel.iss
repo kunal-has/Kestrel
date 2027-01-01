@@ -1,6 +1,6 @@
 ; Kestrel Windows Setup Installer (Inno Setup 6)
 #define MyAppName "Kestrel"
-#define MyAppVersion "0.1.6"
+#define MyAppVersion "0.1.7"
 #define MyAppPublisher "Kunal"
 #define MyAppURL "https://github.com/kunal-has"
 #define MyAppRepoURL "https://github.com/kunal-has/Kestrel"
@@ -54,7 +54,9 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
+; Installer runs elevated (PrivilegesRequired=admin) and Kestrel.exe requires Administrator,
+; so launch directly without `runascurrentuser` (which drops elevation and fails with Win32 error 740).
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN KestrelAutostart /F"; Flags: runhidden; RunOnceId: "RemoveKestrelAutostart"

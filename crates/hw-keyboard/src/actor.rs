@@ -393,20 +393,21 @@ impl PersistentHid {
     fn commit_bytes(&mut self, pkt: &[u8]) -> Result<(), String> {
         self.ensure_open()?;
         let t0 = Instant::now();
-        let res = self
-            .device
-            .as_ref()
-            .unwrap()
-            .send_feature_report(pkt)
-            .map_err(|e| format!("send_feature_report failed: {e}"));
+        let res = match self.device.as_ref() {
+            Some(dev) => dev
+                .send_feature_report(pkt)
+                .map_err(|e| format!("send_feature_report failed: {e}")),
+            None => Err("HID device not open".to_string()),
+        };
 
         if res.is_err() {
             // Re-enumerate strictly on genuine OS I/O error and retry once.
             self.reopen_after_error()?;
-            self.device
+            let dev = self
+                .device
                 .as_ref()
-                .unwrap()
-                .send_feature_report(pkt)
+                .ok_or_else(|| "HID device unavailable after reconnect".to_string())?;
+            dev.send_feature_report(pkt)
                 .map_err(|e| format!("send_feature_report retry failed: {e}"))?;
         }
         let ms = t0.elapsed().as_secs_f32() * 1000.0;
@@ -612,6 +613,7 @@ fn run_actor_loop(
     let mut last_pub_idle = false;
     let mut last_pub_dev_name = String::new();
     let mut blackout_sent = false;
+    let mut screen_black_since: Option<Instant> = None;
     let mut native_sent = false;
     let mut static_settled_committed = false;
     let mut pending_settle: Option<(Instant, SystemEventOverlayKind, Option<RgbColor>)> = None;
@@ -906,7 +908,36 @@ fn run_actor_loop(
                 static_settled_committed = true;
             } else {
                 native_sent = false;
-                hid.write_software_frame(&out);
+                let frame_all_black = compositor.active_profile().effect == hw_core::EffectKind::ScreenSync
+                    && !compositor.is_crossfading()
+                    && !compositor.has_active_overlays()
+                    && match hid.tier() {
+                        KeyboardLightTier::PerKeySpectrum => {
+                            !out.spectrum_leds.is_empty()
+                                && out.spectrum_leds.iter().all(|c| *c == RgbColor::BLACK)
+                        }
+                        KeyboardLightTier::LampArray24 => {
+                            !out.strip_24_led.is_empty()
+                                && out.strip_24_led.iter().all(|c| *c == RgbColor::BLACK)
+                        }
+                        _ => out.zones == [RgbColor::BLACK; 4],
+                    };
+                if frame_all_black {
+                    let since = *screen_black_since.get_or_insert(now);
+                    if since.elapsed() >= Duration::from_millis(160) {
+                        // True hardware blackout when Screen Sync holds pure black so LEDs turn completely off.
+                        if !blackout_sent {
+                            hid.write_blackout();
+                            blackout_sent = true;
+                        }
+                    } else {
+                        hid.write_software_frame(&out);
+                    }
+                } else {
+                    screen_black_since = None;
+                    blackout_sent = false;
+                    hid.write_software_frame(&out);
+                }
                 static_settled_committed = compositor.is_visually_settled(&telemetry);
             }
         }

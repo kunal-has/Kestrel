@@ -93,15 +93,32 @@ impl KeyboardLightProvider for WmiWhiteBacklightProvider {
         #[cfg(windows)]
         {
             let use_gz = self.has_gamezone_light;
+            let use_lm = self.has_lighting_method;
             let raw = level as u8;
             tokio::task::spawn_blocking(move || {
                 let session = crate::methods::connect_com_lenovo()?;
                 if use_gz {
-                    crate::methods::gamezone_call_in_u32(&session, "SetKeyboardLight", raw as u32)
-                        .map(|_| ())
-                } else {
-                    crate::methods::lighting_method_set_status(&session, 0, raw, u8::from(raw > 0))
+                    match crate::methods::gamezone_call_in_u32(
+                        &session,
+                        "SetKeyboardLight",
+                        raw as u32,
+                    ) {
+                        Ok(_) => return Ok(()),
+                        Err(gz_err) => {
+                            if use_lm {
+                                return crate::methods::lighting_method_set_status(
+                                    &session,
+                                    0,
+                                    raw,
+                                    u8::from(raw > 0),
+                                )
+                                .or(Err(gz_err));
+                            }
+                            return Err(gz_err);
+                        }
+                    }
                 }
+                crate::methods::lighting_method_set_status(&session, 0, raw, u8::from(raw > 0))
             })
             .await
             .map_err(|e| HwError::Wmi {

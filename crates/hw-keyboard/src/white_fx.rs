@@ -26,6 +26,8 @@ pub struct WhiteFxLiveFrame {
     pub audio_beat: f32,
     pub audio_device_name: String,
     pub audio_devices: Vec<AudioDeviceInfo>,
+    pub backend_badge: String,
+    pub last_error: Option<String>,
 }
 
 enum WhiteMsg {
@@ -51,6 +53,7 @@ impl WhiteFxHandle {
         let (tx, rx) = mpsc::channel();
         let init_frame = WhiteFxLiveFrame {
             active_level: initial.base_level,
+            backend_badge: provider.controller_badge(),
             ..Default::default()
         };
         let (frame_tx, frame_rx) = watch::channel(init_frame);
@@ -105,8 +108,9 @@ fn run_white_fx_loop(
     let mut last_dev_refresh = Instant::now() - Duration::from_secs(5);
     let mut cached_devices: Vec<AudioDeviceInfo> = Vec::new();
     let mut latest_temp_c: f32 = 45.0;
-    let mut avg_energy: f32 = 0.08;
-    let mut beat_hold_until: Instant = Instant::now() - Duration::from_secs(1);
+    let mut music_state = WhiteMusicPulseState::new(Instant::now());
+    let mut last_error: Option<String> = None;
+    let backend_badge = provider.controller_badge();
 
     // Safe EC rate-limit: max ~10 writes/sec keeps music beats snappy without stressing firmware.
     const MIN_WRITE_GAP: Duration = Duration::from_millis(95);
@@ -177,36 +181,7 @@ fn run_white_fx_loop(
                 let af = audio.step(dt, 10, 120, sens);
                 bands = af.bands;
                 beat = af.beat;
-
-                // Adaptive beat & groove envelope so single-lit white keyboards genuinely
-                // dance Off <-> Low <-> High on kicks, bass hits, and vocals at any volume.
-                let bass_kick = 0.72 * af.bands[0] + 0.28 * af.bands[1];
-                let overall = (af.bands[0] + af.bands[1] + af.bands[2] + af.bands[3]) * 0.25;
-                let alpha = (dt * 2.2).clamp(0.02, 0.25);
-                avg_energy = avg_energy * (1.0 - alpha) + bass_kick * alpha;
-                let transient = (bass_kick - avg_energy).max(0.0);
-
-                let hi_th = cfg.beat_threshold.clamp(0.20, 0.80);
-                let is_silent = overall < 0.035 && af.beat < 0.08;
-                let beat_hit = !is_silent
-                    && (af.beat >= hi_th * 0.68
-                        || transient >= hi_th * 0.26
-                        || bass_kick >= (avg_energy * 1.24).max(hi_th));
-
-                if beat_hit {
-                    beat_hold_until = now + Duration::from_millis(125);
-                }
-
-                if is_silent {
-                    base_step
-                } else if now < beat_hold_until {
-                    WhiteBacklightLevel::High
-                } else if overall >= 0.075 {
-                    // Between beats: drop to Low so every kick flashes cleanly to High.
-                    WhiteBacklightLevel::Low
-                } else {
-                    base_step
-                }
+                music_state.step(now, dt, af, cfg.beat_threshold, base_step)
             }
             WhiteEffectKind::Breathe => {
                 let speed = cfg.speed.clamp(0.3, 2.5);
@@ -248,24 +223,42 @@ fn run_white_fx_loop(
             }
         };
 
+        let retry_gap = if last_error.is_some() {
+            Duration::from_millis(500)
+        } else {
+            MIN_WRITE_GAP
+        };
         let can_write = last_written != Some(target_level)
             && (cfg.effect == WhiteEffectKind::Static
-                || now.duration_since(last_write_at) >= MIN_WRITE_GAP);
+                || now.duration_since(last_write_at) >= retry_gap);
 
         if can_write {
-            last_written = Some(target_level);
             last_write_at = now;
             let prov = Arc::clone(&provider);
-            let _ = rt_handle.block_on(prov.set_white_level(target_level));
+            match rt_handle.block_on(prov.set_white_level(target_level)) {
+                Ok(()) => {
+                    last_written = Some(target_level);
+                    last_error = None;
+                }
+                Err(e) => {
+                    last_error = Some(e.to_string());
+                }
+            }
         }
 
         // Publish lightweight UI snapshot (~15 Hz during Music/Reactive, immediate on Static)
         let need_pub = now.duration_since(last_pub) >= Duration::from_millis(65);
         if need_pub {
             last_pub = now;
-            if is_music && now.duration_since(last_dev_refresh) >= Duration::from_secs(3) {
-                last_dev_refresh = now;
-                cached_devices = audio.devices();
+            if is_music
+                && (cached_devices.is_empty()
+                    || now.duration_since(last_dev_refresh) >= Duration::from_secs(3))
+            {
+                let devs = audio.devices();
+                if !devs.is_empty() {
+                    last_dev_refresh = now;
+                    cached_devices = devs;
+                }
             }
             let _ = frame_tx.send(WhiteFxLiveFrame {
                 active_level: last_written.unwrap_or(target_level),
@@ -281,7 +274,134 @@ fn run_white_fx_loop(
                 } else {
                     Vec::new()
                 },
+                backend_badge: backend_badge.clone(),
+                last_error: last_error.clone(),
             });
         }
+    }
+}
+
+/// Rising-edge adaptive beat/groove pulse state machine for 1-level & 2-level white keyboards.
+/// Guarantees every beat flashes cleanly to `High` and then drops into a visible trough (`Low`/`Off`)
+/// instead of locking permanently on `High` during bass-heavy tracks.
+struct WhiteMusicPulseState {
+    avg_energy: f32,
+    last_beat_count: u32,
+    beat_flash_until: Instant,
+    refractory_until: Instant,
+}
+
+impl WhiteMusicPulseState {
+    fn new(now: Instant) -> Self {
+        let past = now - Duration::from_secs(1);
+        Self {
+            avg_energy: 0.08,
+            last_beat_count: 0,
+            beat_flash_until: past,
+            refractory_until: past,
+        }
+    }
+
+    fn step(
+        &mut self,
+        now: Instant,
+        dt: f32,
+        af: crate::audio_dsp::AudioFrame,
+        beat_threshold: f32,
+        base_step: WhiteBacklightLevel,
+    ) -> WhiteBacklightLevel {
+        let bass_kick = 0.65 * af.bands[0] + 0.25 * af.bands[1] + 0.10 * af.bands[2];
+        let overall = (af.bands[0] + af.bands[1] + af.bands[2] + af.bands[3]) * 0.25;
+        let alpha = (dt * 1.8).clamp(0.02, 0.25);
+        self.avg_energy = self.avg_energy * (1.0 - alpha) + bass_kick * alpha;
+        let transient = (bass_kick - self.avg_energy).max(0.0);
+
+        let hi_th = beat_threshold.clamp(0.20, 0.80);
+        let is_silent = overall < 0.03 && af.beat < 0.06;
+
+        let beat_edge = af.beat_count != self.last_beat_count;
+        self.last_beat_count = af.beat_count;
+
+        let transient_hit = transient >= hi_th * 0.24 && bass_kick >= hi_th * 0.55;
+        let strong_onset = bass_kick >= (self.avg_energy * 1.32).max(hi_th * 0.90);
+
+        if !is_silent && now >= self.refractory_until && (beat_edge || transient_hit || strong_onset)
+        {
+            // Crisp 115ms High beat flash followed by a mandatory 105ms trough so rapid bass
+            // always pulses visibly instead of sticking solid High.
+            self.beat_flash_until = now + Duration::from_millis(115);
+            self.refractory_until = self.beat_flash_until + Duration::from_millis(105);
+        }
+
+        if is_silent {
+            base_step
+        } else if now < self.beat_flash_until {
+            WhiteBacklightLevel::High
+        } else if now < self.refractory_until {
+            // Mandatory post-beat trough: drop all the way to Off when Idle Base is Off
+            // (makes both 1-level Off/On and 2-level Off/Low/High keyboards visibly flash!).
+            if base_step == WhiteBacklightLevel::Off {
+                WhiteBacklightLevel::Off
+            } else {
+                WhiteBacklightLevel::Low
+            }
+        } else if overall >= 0.24 && bass_kick >= self.avg_energy * 0.82 {
+            // Sustained mid/vocal groove body between beats.
+            WhiteBacklightLevel::Low
+        } else {
+            base_step
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio_dsp::AudioFrame;
+
+    #[test]
+    fn music_pulse_flashes_high_on_beat_then_drops_to_trough() {
+        let t0 = Instant::now();
+        let mut st = WhiteMusicPulseState::new(t0);
+        let beat_frame = AudioFrame {
+            bands: [0.85, 0.65, 0.35, 0.20],
+            beat: 1.0,
+            beat_count: 1,
+            energy: 0.6,
+        };
+
+        // Beat edge triggers High immediately.
+        assert_eq!(
+            st.step(t0, 0.033, beat_frame, 0.42, WhiteBacklightLevel::Off),
+            WhiteBacklightLevel::High
+        );
+        // After the 115ms flash ends, refractory forces a visible Off trough even with sustained bass!
+        let t_trough = t0 + Duration::from_millis(135);
+        assert_eq!(
+            st.step(t_trough, 0.033, beat_frame, 0.42, WhiteBacklightLevel::Off),
+            WhiteBacklightLevel::Off
+        );
+        // After refractory ends (220ms+), next beat edge flashes High again.
+        let t_next = t0 + Duration::from_millis(240);
+        let beat2 = AudioFrame {
+            beat_count: 2,
+            ..beat_frame
+        };
+        assert_eq!(
+            st.step(t_next, 0.033, beat2, 0.42, WhiteBacklightLevel::Off),
+            WhiteBacklightLevel::High
+        );
+        // Silence returns cleanly to base_step.
+        let t_quiet = t_next + Duration::from_millis(300);
+        assert_eq!(
+            st.step(
+                t_quiet,
+                0.033,
+                AudioFrame::default(),
+                0.42,
+                WhiteBacklightLevel::Low
+            ),
+            WhiteBacklightLevel::Low
+        );
     }
 }

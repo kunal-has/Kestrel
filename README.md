@@ -6,11 +6,11 @@
 
 <br /><br />
 
-<a href="https://github.com/kunal-has/Kestrel/releases/download/v0.1.6/Kestrel-0.1.6-Setup.exe">
-  <img src="https://img.shields.io/badge/DOWNLOAD_SETUP-6.20_MB-E5DFD3?style=for-the-badge&labelColor=171715" alt="Download Setup" />
+<a href="https://github.com/kunal-has/Kestrel/releases/download/v0.1.7/Kestrel-0.1.7-Setup.exe">
+  <img src="https://img.shields.io/badge/DOWNLOAD_SETUP-7.03_MB-E5DFD3?style=for-the-badge&labelColor=171715" alt="Download Setup" />
 </a>
-<a href="https://github.com/kunal-has/Kestrel/releases/download/v0.1.6/Kestrel.exe">
-  <img src="https://img.shields.io/badge/PORTABLE_.EXE-12.60_MB-171715?style=for-the-badge&labelColor=121211" alt="Download Portable" />
+<a href="https://github.com/kunal-has/Kestrel/releases/download/v0.1.7/Kestrel.exe">
+  <img src="https://img.shields.io/badge/PORTABLE_.EXE-17.23_MB-171715?style=for-the-badge&labelColor=121211" alt="Download Portable" />
 </a>
 <a href="https://kunal-has.github.io/Kestrel/">
   <img src="https://img.shields.io/badge/WEBSITE-LIVE_DEMO-171715?style=for-the-badge&labelColor=121211" alt="Website" />
@@ -140,7 +140,7 @@ Controls adapt automatically to whatever your laptop supports.
 - **Kestrel UI:** Fast native DX12 interface with `Ctrl+1`..`Ctrl+7` tab shortcuts and system tray mode.
 - **Thermal &amp; Fans:** `Fn + Q` sync, 10-point EC fan curves, hysteresis smoothing, safety floor, and automatic BIOS fan recovery.
 - **GPU Tuning:** NVAPI/NVML core &amp; VRAM offsets, power/temp limits, presets, and 3 save slots (D3cold-safe).
-- **Lighting:** 12 effects (`Static`, `Breathe`, `Wave`, `Screen Sync`, `Music Sync`, `Reactive`, `Aurora`, `Comet`, `Fire`, `Starlight`, `Thermal`, `Hardware Native`) at up to 60 Hz, plus `Fn + Space` slot switching.
+- **Lighting:** 12 effects (`Static`, `Breathe`, `Wave`, `Screen Sync` with LED color correction & true black off, `Music Sync` for RGB & single-lit white keyboards, `Reactive`, `Aurora`, `Comet`, `Fire`, `Starlight`, `Thermal`, `Hardware Native`) at up to 60 Hz, plus `Fn + Space` slot switching.
 - **Power &amp; Battery:** Health/wear/cycle diagnostics, Conservation/Rapid Charge, ThinkPad thresholds, and instant AC/battery rules.
 - **Hardware &amp; Updates:** Refresh rate switching, GPU MUX, key locks, silent admin autostart, and SHA-256 verified self-updater.
 - **Diagnostics:** Raw WMI/HID probes, JSON export, and 1-click pause for conflicting Lenovo services.
@@ -149,10 +149,12 @@ Controls adapt automatically to whatever your laptop supports.
 
 ## Download
 
-| File | Size | SHA-256 (`v0.1.6`) |
+| File | Size | SHA-256 (`v0.1.7`) |
 | :--- | :---: | :--- |
-| [**`Kestrel-0.1.6-Setup.exe`**](https://github.com/kunal-has/Kestrel/releases/download/v0.1.6/Kestrel-0.1.6-Setup.exe) | `6.20 MB` | `1dd2ed17e050bdcb1f5af65fcbd416234716f40cf48224717cf25cfe788d99d8` |
-| [**`Kestrel.exe`**](https://github.com/kunal-has/Kestrel/releases/download/v0.1.6/Kestrel.exe) *(Portable)* | `12.60 MB` | `209b808b16c5cdad779b99bb1581dc6806688bfc6a6c2cedc5949f2b29b25ceb` |
+| [**`Kestrel-0.1.7-Setup.exe`**](https://github.com/kunal-has/Kestrel/releases/download/v0.1.7/Kestrel-0.1.7-Setup.exe) | `7.03 MB` | `0b6bdc2c988cc3c6283020ee387ea1dff589f2cb4f5da1ad087998de285f7fe5` |
+| [**`Kestrel.exe`**](https://github.com/kunal-has/Kestrel/releases/download/v0.1.7/Kestrel.exe) *(Portable)* | `17.23 MB` | `3dff27537bef2e58263f02a962e4cedb1d37c8dc5fb57910622de0ea91bab67b` |
+
+See [CHANGELOG.md](CHANGELOG.md) for full release notes.
 
 ---
 

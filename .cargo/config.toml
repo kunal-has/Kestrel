@@ -1,0 +1,4 @@
+[target.x86_64-pc-windows-msvc]
+# Statically link MSVC C runtime so Kestrel.exe has zero dependency on VCRUNTIME140.dll
+# and launches cleanly on fresh Windows laptops without Visual C++ Redistributable installed.
+rustflags = ["-C", "target-feature=+crt-static"]

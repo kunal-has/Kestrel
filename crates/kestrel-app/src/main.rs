@@ -37,24 +37,143 @@ fn wait_for_parent_pid_exit() {
     }
 }
 
-fn main() -> eframe::Result {
-    // Restrict implicit Win32 DLL loading to System32 only so rogue DLLs placed beside a
-    // portable `Kestrel.exe` (e.g., in Downloads\) can never hijack the elevated process.
+fn probe_resilient_wgpu_setup() -> eframe::egui_wgpu::WgpuSetup {
+    use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew, WgpuSetupExisting};
+    use eframe::wgpu;
+
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(r) => r,
+        Err(e) => {
+            system::log_event("gpu", &format!("Pre-probe runtime failed ({e}); using default wgpu setup"));
+            return WgpuSetup::CreateNew(WgpuSetupCreateNew::without_display_handle());
+        }
+    };
+
+    // Try DX12 first (avoids loading Vulkan/OpenGL ICDs and keeps dGPU in D3cold on hybrid laptops),
+    // then fall back to Vulkan if DX12 fails on this laptop's GPU driver.
+    for (label, backends) in [
+        ("DX12", wgpu::Backends::DX12),
+        ("Vulkan", wgpu::Backends::VULKAN),
+    ] {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends,
+            flags: wgpu::InstanceFlags::empty(),
+            // Never set aggressive artificial memory_budget_thresholds: DXGI budget can briefly
+            // report 0 or >50% during sleep/wake or busy VRAM, causing false OOM / device-loss crashes!
+            memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+
+        let mut adapters = rt.block_on(instance.enumerate_adapters(backends));
+        // Preference order: Integrated GPU (keeps dGPU asleep) -> Discrete GPU (dGPU-only MUX)
+        // -> Virtual/Other -> CPU / WARP software fallback (guaranteed to render on any Windows PC).
+        adapters.sort_by_key(|a| match a.get_info().device_type {
+            wgpu::DeviceType::IntegratedGpu => 0u8,
+            wgpu::DeviceType::DiscreteGpu => 1u8,
+            wgpu::DeviceType::VirtualGpu => 2u8,
+            wgpu::DeviceType::Other => 3u8,
+            wgpu::DeviceType::Cpu => 4u8,
+        });
+
+        for adapter in adapters {
+            let info = adapter.get_info();
+            let limits =
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
+            let desc = wgpu::DeviceDescriptor {
+                label: Some("kestrel-lean-gpu"),
+                required_limits: limits,
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                ..Default::default()
+            };
+            match rt.block_on(adapter.request_device(&desc)) {
+                Ok((device, queue)) => {
+                    // Never allow transient sleep/resume/TDR GPU errors to panic & kill Kestrel.
+                    device.on_uncaptured_error(Arc::new(|err| {
+                        system::log_event("wgpu", &format!("Uncaptured GPU error (kept alive): {err}"));
+                    }));
+                    device.set_device_lost_callback(|reason, msg| {
+                        system::log_event(
+                            "wgpu",
+                            &format!("GPU device lost callback ({reason:?}): {msg}"),
+                        );
+                    });
+                    system::log_event(
+                        "gpu",
+                        &format!(
+                            "Selected {label} adapter: '{}' ({:?}, vendor={:#06X}, device={:#06X})",
+                            info.name, info.device_type, info.vendor, info.device
+                        ),
+                    );
+                    return WgpuSetup::Existing(WgpuSetupExisting {
+                        instance,
+                        adapter,
+                        device,
+                        queue,
+                    });
+                }
+                Err(err) => {
+                    system::log_event(
+                        "gpu",
+                        &format!(
+                            "Adapter '{}' ({label}, {:?}) request_device failed: {err}",
+                            info.name, info.device_type
+                        ),
+                    );
+                }
+            }
+        }
+        system::log_event("gpu", &format!("No usable {label} adapter succeeded; trying next backend"));
+    }
+
+    // Final fallback: let eframe/wgpu create an OpenGL/GLES setup bound to the native display handle.
+    system::log_event("gpu", "Falling back to OpenGL/GLES wgpu backend");
+    let mut create_new = WgpuSetupCreateNew::without_display_handle();
+    create_new.instance_descriptor.backends = wgpu::Backends::GL | wgpu::Backends::DX12;
+    create_new.instance_descriptor.flags = wgpu::InstanceFlags::empty();
+    create_new.instance_descriptor.memory_budget_thresholds =
+        wgpu::MemoryBudgetThresholds::default();
+    create_new.power_preference = wgpu::PowerPreference::LowPower;
+    create_new.device_descriptor = Arc::new(|adapter| wgpu::DeviceDescriptor {
+        label: Some("kestrel-gl-fallback"),
+        required_limits: wgpu::Limits::downlevel_webgl2_defaults()
+            .using_resolution(adapter.limits()),
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    });
+    WgpuSetup::CreateNew(create_new)
+}
+
+fn main() {
+    // Remove CWD from implicit DLL search order to block Downloads/CWD DLL hijacking WITHOUT
+    // stripping System/DriverStore/PATH resolution needed by GPU drivers on diverse laptops.
     #[cfg(windows)]
     unsafe {
-        use windows::Win32::System::LibraryLoader::{
-            SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32,
-        };
-        let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+        use windows::core::w;
+        use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
+        let _ = SetDllDirectoryW(w!(""));
     }
+
+    system::install_early_panic_logger();
+    system::log_event(
+        "startup",
+        &format!(
+            "Kestrel v{} starting (elevated={}, args={:?})",
+            updater::CURRENT_VERSION,
+            system::is_process_elevated(),
+            std::env::args().skip(1).collect::<Vec<_>>()
+        ),
+    );
 
     wait_for_parent_pid_exit();
     updater::cleanup_previous_update_backup();
 
-    // Enforce single running instance; focuses existing tray/main window if already launched.
+    // Enforce single running instance; focuses/restores existing tray/main window if already launched.
     let _single_instance = match system::SingleInstanceGuard::acquire_or_focus_existing() {
         Some(g) => g,
-        None => return Ok(()),
+        None => return,
     };
 
     let start_minimized = std::env::args().any(|a| a.eq_ignore_ascii_case("--minimized"));
@@ -81,41 +200,53 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
 
-    // Keep GPU memory low and leave the discrete GPU in D3cold:
+    // Keep GPU memory low and resilient across sleep/resume & diverse laptop GPUs:
     // - No MSAA, depth, or stencil attachments (2D UI only)
-    // - DX12 backend only (avoids loading Vulkan/OpenGL ICDs)
-    // - LowPower adapter preference with MemoryUsage hint and 2048px texture limit
     // - AutoVsync with a 1-frame swapchain queue
+    // - Automatic DX12 iGPU -> DX12 dGPU -> DX12 WARP -> Vulkan -> GL fallback
+    // - Sleep-aware surface recovery (never crashes when display/GPU sleeps)
     native_options.multisampling = 0;
     native_options.depth_buffer = 0;
     native_options.stencil_buffer = 0;
     native_options.wgpu_options.surface.present_mode = eframe::wgpu::PresentMode::AutoVsync;
     native_options.wgpu_options.surface.desired_maximum_frame_latency = Some(1);
-    if let eframe::egui_wgpu::WgpuSetup::CreateNew(ref mut setup) =
-        native_options.wgpu_options.wgpu_setup
-    {
-        setup.instance_descriptor.backends = eframe::wgpu::Backends::DX12;
-        setup.instance_descriptor.flags = eframe::wgpu::InstanceFlags::empty();
-        setup.instance_descriptor.memory_budget_thresholds =
-            eframe::wgpu::MemoryBudgetThresholds {
-                for_resource_creation: Some(50),
-                for_device_loss: Some(85),
-            };
-        setup.power_preference = eframe::wgpu::PowerPreference::LowPower;
-        setup.device_descriptor = Arc::new(|_adapter| eframe::wgpu::DeviceDescriptor {
-            label: Some("kestrel-dx12-lean"),
-            required_limits: eframe::wgpu::Limits::downlevel_webgl2_defaults(),
-            memory_hints: eframe::wgpu::MemoryHints::MemoryUsage,
-            ..Default::default()
-        });
-    }
+    native_options.wgpu_options.wgpu_setup = probe_resilient_wgpu_setup();
+    native_options.wgpu_options.on_surface_status = Arc::new(|status| {
+        use eframe::egui_wgpu::SurfaceErrorAction;
+        use eframe::wgpu::CurrentSurfaceTexture;
 
-    eframe::run_native(
+        if system::is_system_suspended() {
+            return SurfaceErrorAction::SkipFrame;
+        }
+        match status {
+            CurrentSurfaceTexture::Outdated => SurfaceErrorAction::Reconfigure,
+            CurrentSurfaceTexture::Lost => {
+                system::log_event("wgpu", "Surface lost; scheduling surface recreate");
+                SurfaceErrorAction::RecreateSurface
+            }
+            CurrentSurfaceTexture::Occluded | CurrentSurfaceTexture::Timeout => {
+                SurfaceErrorAction::SkipFrame
+            }
+            other => {
+                system::log_event("wgpu", &format!("Surface frame status: {other:?}; skipping frame"));
+                SurfaceErrorAction::SkipFrame
+            }
+        }
+    });
+
+    if let Err(err) = eframe::run_native(
         "Kestrel",
         native_options,
         Box::new(move |cc| {
             theme::install_theme(&cc.egui_ctx);
             Ok(Box::new(app::KestrelApp::new(cc, start_minimized)))
         }),
-    )
+    ) {
+        let log_hint = system::log_file_path()
+            .map(|p| format!("\n\nLog file: {}", p.display()))
+            .unwrap_or_default();
+        let msg = format!("Kestrel failed to initialize graphics or window:\n{err}{log_hint}");
+        system::log_event("fatal", &msg);
+        system::show_error_dialog("Kestrel — Startup Error", &msg);
+    }
 }

@@ -575,6 +575,18 @@ fn default_vibrance() -> f32 {
 fn default_screen_smooth() -> u16 {
     100
 }
+fn default_screen_black_threshold() -> f32 {
+    0.08
+}
+fn default_screen_gamma() -> f32 {
+    1.8
+}
+fn default_screen_green_gain() -> f32 {
+    0.90
+}
+fn default_screen_blue_gain() -> f32 {
+    0.82
+}
 fn default_music_smooth() -> u16 {
     140
 }
@@ -638,7 +650,7 @@ pub struct EffectParams {
     // Wave
     #[serde(default = "default_one")]
     pub wave_spread: f32,
-    // Screen Sync (ZERO manual colors)
+    // Screen Sync (ZERO manual colors, rich LED color correction & true black cutoff)
     #[serde(default = "default_vibrance")]
     pub screen_vibrance: f32,
     #[serde(default = "default_screen_smooth")]
@@ -649,6 +661,18 @@ pub struct EffectParams {
     pub screen_ignore_black_bars: bool,
     #[serde(default)]
     pub screen_capture_area: CaptureArea,
+    #[serde(default = "default_screen_black_threshold")]
+    pub screen_black_threshold: f32,
+    #[serde(default = "default_screen_gamma")]
+    pub screen_gamma: f32,
+    #[serde(default = "default_one")]
+    pub screen_red_gain: f32,
+    #[serde(default = "default_screen_green_gain")]
+    pub screen_green_gain: f32,
+    #[serde(default = "default_screen_blue_gain")]
+    pub screen_blue_gain: f32,
+    #[serde(default)]
+    pub screen_temperature: f32,
     // Music
     #[serde(default)]
     pub music_mode: MusicMode,
@@ -715,6 +739,12 @@ impl Default for EffectParams {
             screen_floor: 0.0,
             screen_ignore_black_bars: true,
             screen_capture_area: CaptureArea::FullScreen,
+            screen_black_threshold: default_screen_black_threshold(),
+            screen_gamma: default_screen_gamma(),
+            screen_red_gain: 1.0,
+            screen_green_gain: default_screen_green_gain(),
+            screen_blue_gain: default_screen_blue_gain(),
+            screen_temperature: 0.0,
             music_mode: MusicMode::BandEq,
             music_sensitivity: 1.0,
             music_smoothness_ms: 140,
@@ -1230,7 +1260,7 @@ pub fn builtin_presets() -> Vec<LightingProfile> {
                 screen_vibrance: 1.6,
                 screen_smoothness_ms: 120,
                 screen_capture_area: CaptureArea::CinemaCrop,
-                screen_floor: 0.04,
+                screen_floor: 0.0,
                 ..Default::default()
             },
         },

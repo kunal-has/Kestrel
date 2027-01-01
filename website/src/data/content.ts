@@ -1,14 +1,36 @@
 export const REPO_URL = 'https://github.com/kunal-has/Kestrel';
-export const RELEASE_URL = 'https://github.com/kunal-has/Kestrel/releases/tag/v0.1.6';
+export const VERSION = '0.1.7';
+export const RELEASE_URL = 'https://github.com/kunal-has/Kestrel/releases/tag/v0.1.7';
 export const SETUP_DOWNLOAD_URL =
-  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.6/Kestrel-0.1.6-Setup.exe';
+  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.7/Kestrel-0.1.7-Setup.exe';
 export const PORTABLE_DOWNLOAD_URL =
-  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.6/Kestrel.exe';
+  'https://github.com/kunal-has/Kestrel/releases/download/v0.1.7/Kestrel.exe';
+export const SETUP_SIZE = '7.03 MB';
+export const PORTABLE_SIZE = '17.23 MB';
 export const SETUP_SHA256 =
-  '1dd2ed17e050bdcb1f5af65fcbd416234716f40cf48224717cf25cfe788d99d8';
+  '0b6bdc2c988cc3c6283020ee387ea1dff589f2cb4f5da1ad087998de285f7fe5';
 export const PORTABLE_SHA256 =
-  '209b808b16c5cdad779b99bb1581dc6806688bfc6a6c2cedc5949f2b29b25ceb';
+  '3dff27537bef2e58263f02a962e4cedb1d37c8dc5fb57910622de0ea91bab67b';
 export const AUTHOR_URL = 'https://github.com/kunal-has';
+
+export const CHANGELOG_V017 = [
+  {
+    tag: 'Screen Sync',
+    text: 'Added LED Gamma, Black Cutoff, Color Temp, R/G/B gain sliders & 1-click presets — black scenes now turn keyboard LEDs completely off.',
+  },
+  {
+    tag: 'White Backlight',
+    text: 'Fixed single-lit white keyboard Music Sync using verified EnergyDrv KBLC (0x83102144) + WMI fallback and crisp beat-and-trough pacing.',
+  },
+  {
+    tag: 'Sleep Safety',
+    text: 'Fixed Kestrel quitting after laptop sleep by removing false DX12 OOM thresholds, pausing UI repaints during suspend, and guarding GPU errors.',
+  },
+  {
+    tag: 'Universal Launch',
+    text: 'Statically linked MSVC CRT (zero VCRUNTIME140.dll), fixed installer post-install launch, and added DX12 → WARP → Vulkan → GL adapter fallback.',
+  },
+];
 
 export interface AppTabItem {
   id: string;
@@ -65,8 +87,8 @@ export const APP_TABS: AppTabItem[] = [
     image: './screenshots/lighting.png',
     accent: '#38D9F0',
     highlights: [
-      'WASAPI Music Sync with 4-band FFT',
-      'Native Win32 Screen Sync Ambilight',
+      'WASAPI Music Sync for RGB & single-lit white keyboards',
+      'Screen Sync Ambilight with LED color correction & true black off',
       'Fn + Space cycles 4 quick slots',
     ],
     usageTip: 'Stack Typing Ripple on top of any effect.',
@@ -199,15 +221,15 @@ export const RAM_COMPARISON = [
 export const WHY_SO_LEAN = [
   {
     stat: '0',
-    unit: 'WebViews',
+    unit: 'Runtime Deps',
     title: 'Pure Native Rust Binary',
-    desc: 'Compiled with LTO and symbol stripping into one 12.24 MB executable. No Electron, WebView2, .NET CLR, or VC++ Redistributable.',
+    desc: 'Compiled with LTO, symbol stripping, and static CRT into a single standalone executable. No Electron, WebView2, .NET CLR, or VC++ Redistributable.',
   },
   {
     stat: 'DX12',
-    unit: 'LowPower',
-    title: 'iGPU-Only Renderer',
-    desc: 'Strips Vulkan and OpenGL ICDs from wgpu, hints MemoryUsage allocation, uses a 1-frame swapchain, and quantizes typography to 6 glyph sizes.',
+    unit: 'Resilient',
+    title: 'LowPower iGPU + Auto Fallback',
+    desc: 'Prefers DX12 iGPU to keep your dGPU in D3cold with automatic WARP/Vulkan/GL fallback and sleep-safe surface recovery on every Windows laptop.',
   },
   {
     stat: '512 KB',

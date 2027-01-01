@@ -1,6 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { motion, useInView } from 'framer-motion';
-import { PORTABLE_DOWNLOAD_URL, SETUP_DOWNLOAD_URL } from '../data/content';
+import {
+  PORTABLE_DOWNLOAD_URL,
+  PORTABLE_SIZE,
+  SETUP_DOWNLOAD_URL,
+  SETUP_SIZE,
+  VERSION,
+} from '../data/content';
 
 /**
  * Full-bleed hero canvas with Kestrel emblem and subtle background particles.
@@ -372,14 +378,14 @@ export function Hero() {
           className="flex w-full flex-col items-start gap-3 sm:w-auto lg:items-end"
         >
           <div className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[#EAE6DC]/80">
-            RELEASE v0.1.6 · STANDALONE
+            RELEASE v{VERSION} · STANDALONE
           </div>
           <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
             <a href={SETUP_DOWNLOAD_URL} className="btn-ivory flex-1 px-6 py-3.5 sm:flex-none">
-              Download Setup · 6.20 MB
+              Download Setup · {SETUP_SIZE}
             </a>
             <a href={PORTABLE_DOWNLOAD_URL} className="btn-outline flex-1 px-5 py-3.5 sm:flex-none">
-              Portable · 12.60 MB
+              Portable · {PORTABLE_SIZE}
             </a>
           </div>
         </motion.div>

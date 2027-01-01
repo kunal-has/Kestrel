@@ -3,23 +3,109 @@
 //! conflicting Lenovo services & `\Lenovo\` scheduled tasks), and power/sleep/shutdown safety hooks.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI8, Ordering};
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI8, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use hw_core::{
     silent_system_command, DisplayCapabilities, FanController, ScheduledTaskStatus, ServiceStatus,
 };
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use tracing::{info, warn};
 
 const SINGLE_INSTANCE_MUTEX: &str = r"Global\KestrelSingleInstanceMutex";
+const SINGLE_INSTANCE_MUTEX_LOCAL: &str = r"Local\KestrelSingleInstanceMutex";
+const POWER_WINDOW_CLASS: &str = "KestrelPowerSafetyWindow";
 const AUTOSTART_TASK_NAME: &str = "KestrelAutostart";
+/// Custom Win32 message posted to `KestrelPowerSafetyWindow` by a second launched instance
+/// so a tray-hidden Kestrel restores cleanly (`self.visible = true`) instead of staying hidden.
+#[cfg(windows)]
+const WM_KESTREL_SHOW: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 0x42;
 
 static SAFETY_FAN: OnceLock<Arc<dyn FanController>> = OnceLock::new();
 static ON_RESUME_CB: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
 static ON_POWER_CHANGE_CB: OnceLock<Arc<dyn Fn(bool) + Send + Sync>> = OnceLock::new();
+static LOG_LOCK: Mutex<()> = Mutex::new(());
 /// `-1` = unknown, `0` = on battery, `1` = on AC adapter.
 static LAST_AC_STATE: AtomicI8 = AtomicI8::new(-1);
+/// True while Windows has broadcast `PBT_APMSUSPEND` and not yet broadcast resume.
+static SYSTEM_SUSPENDED: AtomicBool = AtomicBool::new(false);
+/// Set on `PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND` so the UI schedules a clean refresh.
+static RESUME_PENDING: AtomicBool = AtomicBool::new(false);
+/// Set when a second Kestrel launch asks the running instance to show & focus its window.
+static SHOW_WINDOW_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+pub fn is_system_suspended() -> bool {
+    SYSTEM_SUSPENDED.load(Ordering::Acquire)
+}
+
+pub fn clear_system_suspended() {
+    SYSTEM_SUSPENDED.store(false, Ordering::Release);
+}
+
+pub fn take_resume_pending() -> bool {
+    RESUME_PENDING.swap(false, Ordering::AcqRel)
+}
+
+pub fn take_show_window_request() -> bool {
+    SHOW_WINDOW_REQUESTED.swap(false, Ordering::AcqRel)
+}
+
+pub fn log_file_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA")
+        .or_else(|| std::env::var_os("LOCALAPPDATA"))
+        .or_else(|| std::env::var_os("TEMP"))
+        .map(|d| PathBuf::from(d).join("Kestrel").join("kestrel.log"))
+}
+
+/// Appends a timestamped line to `%APPDATA%\Kestrel\kestrel.log` (auto-rotated at 256 KB).
+pub fn log_event(tag: &str, message: &str) {
+    let Some(path) = log_file_path() else {
+        return;
+    };
+    let _guard = LOG_LOCK.lock();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(meta) = std::fs::metadata(&path) {
+        if meta.len() > 256 * 1024 {
+            let prev = path.with_extension("log.prev");
+            let _ = std::fs::remove_file(&prev);
+            let _ = std::fs::rename(&path, &prev);
+        }
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+        let _ = writeln!(f, "[{ts}] [{tag}] {message}");
+    }
+}
+
+/// Displays a native Win32 error dialog so startup failures never silently vanish in GUI builds.
+#[cfg(windows)]
+pub fn show_error_dialog(title: &str, message: &str) {
+    use std::iter::once;
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+
+    let title_w: Vec<u16> = title.encode_utf16().chain(once(0)).collect();
+    let msg_w: Vec<u16> = message.encode_utf16().chain(once(0)).collect();
+    unsafe {
+        let _ = MessageBoxW(
+            None,
+            PCWSTR(msg_w.as_ptr()),
+            PCWSTR(title_w.as_ptr()),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub fn show_error_dialog(_title: &str, _message: &str) {}
 
 pub const MANAGED_SERVICES: &[(&str, &str)] = &[
     ("LenovoVantageService", "Lenovo Vantage Service"),
@@ -36,34 +122,96 @@ pub struct SingleInstanceGuard {
 
 impl SingleInstanceGuard {
     #[cfg(windows)]
+    fn signal_existing_instance() {
+        use std::iter::once;
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            FindWindowW, PostMessageW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+        };
+
+        let cls_w: Vec<u16> = POWER_WINDOW_CLASS.encode_utf16().chain(once(0)).collect();
+        if let Ok(power_hwnd) = unsafe { FindWindowW(PCWSTR(cls_w.as_ptr()), None) } {
+            if !power_hwnd.is_invalid() {
+                unsafe {
+                    let _ = PostMessageW(Some(power_hwnd), WM_KESTREL_SHOW, WPARAM(0), LPARAM(0));
+                }
+            }
+        }
+
+        let title_w: Vec<u16> = "Kestrel".encode_utf16().chain(once(0)).collect();
+        if let Ok(hwnd) = unsafe { FindWindowW(None, PCWSTR(title_w.as_ptr())) } {
+            if !hwnd.is_invalid() {
+                unsafe {
+                    let _ = ShowWindow(hwnd, SW_SHOW);
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                    let _ = SetForegroundWindow(hwnd);
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
     pub fn acquire_or_focus_existing() -> Option<Self> {
         use std::iter::once;
         use windows::core::PCWSTR;
-        use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
-        use windows::Win32::System::Threading::CreateMutexW;
-        use windows::Win32::UI::WindowsAndMessaging::{
-            FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+        use windows::Win32::Foundation::{
+            GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HANDLE,
         };
+        use windows::Win32::System::Threading::CreateMutexW;
 
         let name_w: Vec<u16> = SINGLE_INSTANCE_MUTEX.encode_utf16().chain(once(0)).collect();
-        let handle = unsafe { CreateMutexW(None, false, PCWSTR(name_w.as_ptr())) }.ok()?;
-        let last = unsafe { GetLastError() };
-        if last == ERROR_ALREADY_EXISTS {
-            let title_w: Vec<u16> = "Kestrel".encode_utf16().chain(once(0)).collect();
-            if let Ok(hwnd) = unsafe { FindWindowW(None, PCWSTR(title_w.as_ptr())) } {
-                if !hwnd.is_invalid() {
+        match unsafe { CreateMutexW(None, false, PCWSTR(name_w.as_ptr())) } {
+            Ok(handle) => {
+                let last = unsafe { GetLastError() };
+                if last == ERROR_ALREADY_EXISTS {
+                    log_event("startup", "Existing Kestrel instance detected; signaling window restore");
+                    Self::signal_existing_instance();
                     unsafe {
-                        let _ = ShowWindow(hwnd, SW_RESTORE);
-                        let _ = SetForegroundWindow(hwnd);
+                        let _ = windows::Win32::Foundation::CloseHandle(handle);
+                    }
+                    return None;
+                }
+                Some(Self { handle })
+            }
+            Err(err) => {
+                let last = unsafe { GetLastError() };
+                if last == ERROR_ACCESS_DENIED {
+                    // Another (elevated) session already owns the Global mutex.
+                    log_event("startup", "Global mutex access denied (existing elevated instance); signaling window restore");
+                    Self::signal_existing_instance();
+                    return None;
+                }
+                // Never silently fail to launch if Global\ namespace is restricted on this OS config:
+                // fall back to Local\ mutex and continue launching.
+                log_event(
+                    "startup",
+                    &format!("Global CreateMutexW failed ({err}); falling back to Local mutex"),
+                );
+                let local_w: Vec<u16> = SINGLE_INSTANCE_MUTEX_LOCAL
+                    .encode_utf16()
+                    .chain(once(0))
+                    .collect();
+                match unsafe { CreateMutexW(None, false, PCWSTR(local_w.as_ptr())) } {
+                    Ok(handle) => {
+                        if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+                            Self::signal_existing_instance();
+                            unsafe {
+                                let _ = windows::Win32::Foundation::CloseHandle(handle);
+                            }
+                            return None;
+                        }
+                        Some(Self { handle })
+                    }
+                    Err(e2) => {
+                        log_event("startup", &format!("Local CreateMutexW failed ({e2}); continuing launch"));
+                        Some(Self {
+                            handle: HANDLE::default(),
+                        })
                     }
                 }
             }
-            unsafe {
-                let _ = windows::Win32::Foundation::CloseHandle(handle);
-            }
-            return None;
         }
-        Some(Self { handle })
     }
 
     #[cfg(not(windows))]
@@ -646,10 +794,27 @@ pub fn restore_bios_auto_blocking(fan_controller: &Arc<dyn FanController>) {
     }
 }
 
+pub fn install_early_panic_logger() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic_info| {
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("unnamed")
+            .to_string();
+        log_event("panic", &format!("thread='{thread}' {panic_info}"));
+        prev(panic_info);
+    }));
+}
+
 pub fn install_panic_safety_hook(fan_controller: Arc<dyn FanController>) {
     let _ = SAFETY_FAN.set(Arc::clone(&fan_controller));
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("unnamed")
+            .to_string();
+        log_event("panic", &format!("thread='{thread}' {panic_info}"));
         warn!("Panic detected; attempting fail-safe BIOS Auto fan restore");
         restore_bios_auto_blocking(&fan_controller);
         default_hook(panic_info);
@@ -748,11 +913,19 @@ fn run_win32_power_loop() {
             WM_POWERBROADCAST => {
                 let event = wparam.0 as u32;
                 if event == PBT_APMSUSPEND {
+                    SYSTEM_SUSPENDED.store(true, Ordering::Release);
+                    log_event("power", "PBT_APMSUSPEND: entering sleep; pausing UI paints & restoring BIOS Auto");
                     warn!("System entering sleep/suspend; restoring BIOS Auto fan control");
                     if let Some(fan) = SAFETY_FAN.get() {
                         restore_bios_auto_blocking(fan);
                     }
                 } else if event == PBT_APMRESUMEAUTOMATIC || event == PBT_APMRESUMESUSPEND {
+                    SYSTEM_SUSPENDED.store(false, Ordering::Release);
+                    RESUME_PENDING.store(true, Ordering::Release);
+                    log_event(
+                        "power",
+                        &format!("System resumed from sleep (event={event:#X})"),
+                    );
                     if let Some(cb) = ON_RESUME_CB.get() {
                         cb();
                     }
@@ -770,6 +943,11 @@ fn run_win32_power_loop() {
                         notify_ac_state_change(on_ac);
                     }
                 }
+                LRESULT(1)
+            }
+            m if m == WM_KESTREL_SHOW => {
+                SYSTEM_SUSPENDED.store(false, Ordering::Release);
+                SHOW_WINDOW_REQUESTED.store(true, Ordering::Release);
                 LRESULT(1)
             }
             WM_QUERYENDSESSION => {
@@ -791,7 +969,7 @@ fn run_win32_power_loop() {
         }
     }
 
-    let class_name: Vec<u16> = "KestrelPowerSafetyWindow\0".encode_utf16().collect();
+    let class_name: Vec<u16> = format!("{POWER_WINDOW_CLASS}\0").encode_utf16().collect();
     let title: Vec<u16> = "KestrelPowerSafety".encode_utf16().chain(once(0)).collect();
 
     unsafe {

@@ -2,12 +2,16 @@ import { useState } from 'react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import {
   AUTHOR_URL,
+  CHANGELOG_V017,
   PORTABLE_DOWNLOAD_URL,
   PORTABLE_SHA256,
+  PORTABLE_SIZE,
   RELEASE_URL,
   REPO_URL,
   SETUP_DOWNLOAD_URL,
   SETUP_SHA256,
+  SETUP_SIZE,
+  VERSION,
 } from '../data/content';
 
 const SUPPORTED = [
@@ -50,15 +54,15 @@ export function Footer() {
             <h2 className="mt-3 font-display text-5xl uppercase leading-[0.92] text-[#EAE6DC] sm:text-7xl">
               Download
               <br />
-              Kestrel v0.1.6
+              Kestrel v{VERSION}
             </h2>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <a href={SETUP_DOWNLOAD_URL} className="btn-ivory px-7 py-4">
-                Setup Installer · 6.20 MB
+                Setup Installer · {SETUP_SIZE}
               </a>
               <a href={PORTABLE_DOWNLOAD_URL} className="btn-outline px-6 py-4">
-                Portable Binary · 12.60 MB
+                Portable Binary · {PORTABLE_SIZE}
               </a>
             </div>
 
@@ -100,9 +104,28 @@ export function Footer() {
           <div className="flex flex-col justify-between gap-8 border-t border-[#EAE6DC]/12 pt-8 lg:border-l lg:border-t-0 lg:pl-12 lg:pt-0">
             <div>
               <div className="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-[#EAE6DC]">
+                What&apos;s New in v{VERSION}
+              </div>
+              <ul className="mt-3.5 space-y-2.5">
+                {CHANGELOG_V017.map((item) => (
+                  <li
+                    key={item.tag}
+                    className="flex items-start gap-2.5 font-mono-tech text-[10px] leading-[1.65] text-[#847F76]"
+                  >
+                    <span className="mt-0.5 shrink-0 border border-[#EAE6DC]/20 px-1.5 py-0.5 text-[8.5px] uppercase tracking-[0.14em] text-[#EAE6DC]/85">
+                      {item.tag}
+                    </span>
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="border-t border-[#EAE6DC]/10 pt-5">
+              <div className="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-[#EAE6DC]">
                 First-Time Setup
               </div>
-              <ol className="mt-4 space-y-3">
+              <ol className="mt-3.5 space-y-2.5">
                 {FIRST_STEPS.map((s) => (
                   <li
                     key={s.n}
@@ -134,7 +157,7 @@ export function Footer() {
         {/* Bottom Colophon */}
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 font-mono-tech text-[10px] uppercase tracking-[0.2em] text-[#847F76]">
           <div className="flex items-center gap-3">
-            <span>Kestrel v0.1.6</span>
+            <span>Kestrel v{VERSION}</span>
             <span className="text-[#56524C]">·</span>
             <span>
               Made by{' '}

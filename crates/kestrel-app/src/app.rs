@@ -67,6 +67,12 @@ pub struct KestrelApp {
 
 impl KestrelApp {
     pub fn new(cc: &eframe::CreationContext<'_>, start_minimized: bool) -> Self {
+        if let Some(ref rs) = cc.wgpu_render_state {
+            rs.device.on_uncaptured_error(std::sync::Arc::new(|err| {
+                system::log_event("wgpu", &format!("Uncaptured GPU error (kept alive): {err}"));
+            }));
+        }
+
         let visible = !start_minimized;
         let backend = BackendClient::start(cc.egui_ctx.clone(), visible);
         let tray = TrayHandle::build(
@@ -120,6 +126,7 @@ impl KestrelApp {
         self.backend.set_ui_visible(visible);
         ctx.send_viewport_cmd(ViewportCommand::Visible(visible));
         if visible {
+            system::clear_system_suspended();
             ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(ViewportCommand::Focus);
             self.pending_trim_at = Some(Instant::now() + Duration::from_secs(3));
@@ -207,9 +214,10 @@ impl KestrelApp {
         }
 
         let now_trim = Instant::now();
-        let should_trim = self.pending_trim_at.is_some_and(|due| now_trim >= due)
-            || (!self.visible
-                && now_trim.duration_since(self.last_trim_at) >= Duration::from_secs(60));
+        let should_trim = !system::is_system_suspended()
+            && (self.pending_trim_at.is_some_and(|due| now_trim >= due)
+                || (!self.visible
+                    && now_trim.duration_since(self.last_trim_at) >= Duration::from_secs(60)));
         if should_trim {
             self.pending_trim_at = None;
             self.last_trim_at = now_trim;
@@ -534,10 +542,18 @@ impl eframe::App for KestrelApp {
             self.set_visible(ctx, false);
         }
 
+        if system::take_show_window_request() {
+            self.set_visible(ctx, true);
+        }
+
         self.handle_keyboard_shortcuts(ctx);
         self.handle_tray_and_backend(ctx);
 
-        if self.visible && self.tab_switched_at.elapsed() < Duration::from_millis(180) {
+        if system::is_system_suspended() {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        } else if system::take_resume_pending() {
+            ctx.request_repaint();
+        } else if self.visible && self.tab_switched_at.elapsed() < Duration::from_millis(180) {
             ctx.request_repaint();
         } else if self.backend.learn_fn_space_until.is_some() {
             ctx.request_repaint_after(Duration::from_millis(200));

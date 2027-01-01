@@ -413,7 +413,7 @@ fn spawn_wasapi_fft_thread(shared: Arc<AudioSharedWrap>) {
 
             while shared.running.load(Ordering::Relaxed) {
                 if !shared.active.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(200));
+                    std::thread::sleep(Duration::from_millis(40));
                     continue;
                 }
 

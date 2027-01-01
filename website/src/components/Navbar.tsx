@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
-import { REPO_URL, SETUP_DOWNLOAD_URL } from '../data/content';
+import { REPO_URL, SETUP_DOWNLOAD_URL, VERSION } from '../data/content';
 
 const NAV_ITEMS = [
   { id: 'architecture', label: 'Architecture' },
@@ -135,7 +135,7 @@ export function Navbar() {
             GitHub
           </a>
           <span className="hidden font-mono-tech text-[10px] uppercase tracking-[0.18em] text-[#56524C] md:inline">
-            v0.1.6
+            v{VERSION}
           </span>
           <a href={SETUP_DOWNLOAD_URL} className="btn-ivory px-4 py-2">
             Download
@@ -195,7 +195,7 @@ export function Navbar() {
               >
                 GitHub Repo ↗
               </a>
-              <span>v0.1.6 · Win x64</span>
+              <span>v{VERSION} · Win x64</span>
             </div>
           </motion.nav>
         )}

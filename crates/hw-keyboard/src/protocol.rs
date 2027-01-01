@@ -177,7 +177,7 @@ pub fn build_lamparray_multi_update_reports(
             pkt[off + 2] = c.r;
             pkt[off + 3] = c.g;
             pkt[off + 4] = c.b;
-            pkt[off + 5] = 0xFF;
+            pkt[off + 5] = if c == RgbColor::BLACK { 0x00 } else { 0xFF };
         }
         reports.push(pkt);
     }
@@ -266,5 +266,10 @@ mod tests {
         // Lamp ID 16 starts packet 2
         assert_eq!(u16::from_le_bytes([pkts[2][3], pkts[2][4]]), 16);
         assert_eq!(&pkts[2][5..9], &[0x10, 0x80, 0xFF, 0xFF]);
+
+        // Pure black lamps set intensity byte to 0x00 so LEDs physically turn off
+        let black = vec![RgbColor::BLACK; 8];
+        let bpkts = build_lamparray_multi_update_reports(&black);
+        assert_eq!(&bpkts[0][5..9], &[0x00, 0x00, 0x00, 0x00]);
     }
 }

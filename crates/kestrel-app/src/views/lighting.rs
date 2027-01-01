@@ -118,8 +118,13 @@ fn show_white_backlight(ui: &mut egui::Ui, backend: &mut BackendClient) {
             "Lighting Studio",
             "Single-Lit White Backlight  ·  No RGB Colors",
             |ui| {
+                let badge = if wf.backend_badge.is_empty() {
+                    "Single-Lit White".to_string()
+                } else {
+                    wf.backend_badge.clone()
+                };
                 widgets::pill_badge(ui, "Safe EC · ~10 Hz", Some(ACCENT_OK));
-                widgets::pill_badge(ui, "Single-Lit White", Some(SURFACE_LIGHT));
+                widgets::pill_badge(ui, &badge, Some(SURFACE_LIGHT));
             },
         );
         ui.add_space(14.0);
@@ -302,8 +307,16 @@ fn show_white_backlight(ui: &mut egui::Ui, backend: &mut BackendClient) {
                 &mut cfg_dirty,
             );
             ui.add_space(6.0);
+            if let Some(ref err) = wf.last_error {
+                ui.label(
+                    egui::RichText::new(format!("Backlight write warning: {err}"))
+                        .font(theme::mono(10.0))
+                        .color(ACCENT_PERF),
+                );
+                ui.add_space(4.0);
+            }
             ui.label(
-                egui::RichText::new("Safe EC pacing caps hardware writes to ~9 Hz so bass kicks flash crisply without stressing firmware.")
+                egui::RichText::new("Safe EC pacing caps hardware writes to ~10 Hz so bass kicks flash crisply without stressing firmware.")
                     .font(theme::mono(10.0))
                     .color(TEXT_MUTED),
             );
@@ -625,16 +638,184 @@ fn show_rgb_lighting(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut
                     });
                 }
                 EffectKind::ScreenSync => {
-                    // ZERO manual color pickers — existing Win32 GDI StretchBlt capture untouched!
+                    // Live 4-zone color-corrected sample strip (shows OFF when black turns LEDs off)
+                    if let Some(zones) = backend
+                        .lighting_frame
+                        .as_ref()
+                        .and_then(|f| f.screen_sync_sample)
+                    {
+                        ui.horizontal_wrapped(|ui| {
+                            label_col(ui, "Live Zones");
+                            for (i, &c) in zones.iter().enumerate() {
+                                let (sw, _) =
+                                    ui.allocate_exact_size(Vec2::new(42.0, 18.0), Sense::hover());
+                                let is_black = c == RgbColor::BLACK;
+                                ui.painter().rect_filled(
+                                    sw,
+                                    CornerRadius::same(3),
+                                    if is_black {
+                                        BG_INSET
+                                    } else {
+                                        Color32::from_rgb(c.r, c.g, c.b)
+                                    },
+                                );
+                                ui.painter().rect_stroke(
+                                    sw,
+                                    CornerRadius::same(3),
+                                    Stroke::new(1.0, BORDER_HAIRLINE),
+                                    egui::StrokeKind::Inside,
+                                );
+                                ui.painter().text(
+                                    sw.center(),
+                                    Align2::CENTER_CENTER,
+                                    if is_black {
+                                        "OFF".to_string()
+                                    } else {
+                                        format!("Z{}", i + 1)
+                                    },
+                                    theme::mono(9.0),
+                                    if is_black {
+                                        TEXT_MUTED
+                                    } else {
+                                        let lum = 0.2126 * c.r as f32
+                                            + 0.7152 * c.g as f32
+                                            + 0.0722 * c.b as f32;
+                                        if lum > 140.0 {
+                                            Color32::from_rgb(12, 14, 18)
+                                        } else {
+                                            Color32::WHITE
+                                        }
+                                    },
+                                );
+                            }
+                        });
+                        ui.add_space(8.0);
+                    }
+
+                    // 1-click LED Color Correction Presets
+                    ui.horizontal_wrapped(|ui| {
+                        label_col(ui, "Color Preset");
+                        if ui.small_button("Lenovo Balanced").clicked() {
+                            profile.params.screen_vibrance = 1.5;
+                            profile.params.screen_gamma = 1.8;
+                            profile.params.screen_black_threshold = 0.08;
+                            profile.params.screen_red_gain = 1.0;
+                            profile.params.screen_green_gain = 0.90;
+                            profile.params.screen_blue_gain = 0.82;
+                            profile.params.screen_temperature = 0.0;
+                            profile.params.screen_floor = 0.0;
+                            dirty = true;
+                        }
+                        if ui.small_button("Neutral").clicked() {
+                            profile.params.screen_vibrance = 1.25;
+                            profile.params.screen_gamma = 1.6;
+                            profile.params.screen_black_threshold = 0.06;
+                            profile.params.screen_red_gain = 1.0;
+                            profile.params.screen_green_gain = 1.0;
+                            profile.params.screen_blue_gain = 1.0;
+                            profile.params.screen_temperature = 0.0;
+                            profile.params.screen_floor = 0.0;
+                            dirty = true;
+                        }
+                        if ui.small_button("Warm Cinema").clicked() {
+                            profile.params.screen_vibrance = 1.65;
+                            profile.params.screen_gamma = 2.1;
+                            profile.params.screen_black_threshold = 0.10;
+                            profile.params.screen_red_gain = 1.05;
+                            profile.params.screen_green_gain = 0.86;
+                            profile.params.screen_blue_gain = 0.72;
+                            profile.params.screen_temperature = 0.25;
+                            profile.params.screen_floor = 0.0;
+                            dirty = true;
+                        }
+                        if ui.small_button("Vivid").clicked() {
+                            profile.params.screen_vibrance = 2.0;
+                            profile.params.screen_gamma = 1.9;
+                            profile.params.screen_black_threshold = 0.08;
+                            profile.params.screen_red_gain = 1.05;
+                            profile.params.screen_green_gain = 0.92;
+                            profile.params.screen_blue_gain = 0.88;
+                            profile.params.screen_temperature = 0.0;
+                            profile.params.screen_floor = 0.0;
+                            dirty = true;
+                        }
+                    });
+                    ui.add_space(8.0);
+
                     slider_row(
                         ui,
                         "Vibrance",
                         &mut profile.params.screen_vibrance,
-                        1.0..=2.0,
+                        0.5..=2.5,
                         |v| format!("{v:.2}x"),
                         &mut dirty,
                     );
                     ui.add_space(4.0);
+                    slider_row(
+                        ui,
+                        "LED Gamma",
+                        &mut profile.params.screen_gamma,
+                        1.0..=3.0,
+                        |v| format!("{v:.2}"),
+                        &mut dirty,
+                    );
+                    ui.add_space(4.0);
+                    slider_row(
+                        ui,
+                        "Black Cutoff",
+                        &mut profile.params.screen_black_threshold,
+                        0.0..=0.25,
+                        |v| format!("{:.0}% (LED Off)", v * 100.0),
+                        &mut dirty,
+                    );
+                    ui.add_space(4.0);
+                    slider_row(
+                        ui,
+                        "Color Temp",
+                        &mut profile.params.screen_temperature,
+                        -1.0..=1.0,
+                        |v| {
+                            if v > 0.05 {
+                                format!("Warm +{:.0}%", v * 100.0)
+                            } else if v < -0.05 {
+                                format!("Cool {:.0}%", v * 100.0)
+                            } else {
+                                "Neutral".to_string()
+                            }
+                        },
+                        &mut dirty,
+                    );
+                    ui.add_space(4.0);
+                    slider_row(
+                        ui,
+                        "Red Gain",
+                        &mut profile.params.screen_red_gain,
+                        0.40..=1.20,
+                        |v| format!("{:.0}%", v * 100.0),
+                        &mut dirty,
+                    );
+                    ui.add_space(4.0);
+                    slider_row(
+                        ui,
+                        "Green Gain",
+                        &mut profile.params.screen_green_gain,
+                        0.40..=1.20,
+                        |v| format!("{:.0}%", v * 100.0),
+                        &mut dirty,
+                    );
+                    ui.add_space(4.0);
+                    slider_row(
+                        ui,
+                        "Blue Gain",
+                        &mut profile.params.screen_blue_gain,
+                        0.40..=1.20,
+                        |v| format!("{:.0}%", v * 100.0),
+                        &mut dirty,
+                    );
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+
                     let mut sm = profile.params.screen_smoothness_ms as f32;
                     if slider_row_changed(ui, "Smoothness", &mut sm, 50.0..=250.0, |v| {
                         format!("{v:.0} ms")
@@ -648,7 +829,13 @@ fn show_rgb_lighting(ui: &mut egui::Ui, backend: &mut BackendClient, state: &mut
                         "Brightness Floor",
                         &mut profile.params.screen_floor,
                         0.0..=0.30,
-                        |v| format!("{:.0}%", v * 100.0),
+                        |v| {
+                            if v <= 0.005 {
+                                "0% (True Black Off)".to_string()
+                            } else {
+                                format!("{:.0}%", v * 100.0)
+                            }
+                        },
                         &mut dirty,
                     );
                     ui.add_space(6.0);
@@ -2725,9 +2912,15 @@ fn sanitize_imported_profile(p: &mut LightingProfile) {
     clamp_finite(&mut pr.speed, 0.1, 4.0, 1.0);
     clamp_finite(&mut pr.breathe_floor, 0.0, 0.8, 0.08);
     clamp_finite(&mut pr.wave_spread, 0.2, 3.0, 1.0);
-    clamp_finite(&mut pr.screen_vibrance, 0.5, 3.0, 1.5);
+    clamp_finite(&mut pr.screen_vibrance, 0.5, 2.5, 1.5);
     pr.screen_smoothness_ms = pr.screen_smoothness_ms.clamp(20, 600);
     clamp_finite(&mut pr.screen_floor, 0.0, 0.5, 0.0);
+    clamp_finite(&mut pr.screen_black_threshold, 0.0, 0.25, 0.08);
+    clamp_finite(&mut pr.screen_gamma, 1.0, 3.0, 1.8);
+    clamp_finite(&mut pr.screen_red_gain, 0.40, 1.20, 1.0);
+    clamp_finite(&mut pr.screen_green_gain, 0.40, 1.20, 0.90);
+    clamp_finite(&mut pr.screen_blue_gain, 0.40, 1.20, 0.82);
+    clamp_finite(&mut pr.screen_temperature, -1.0, 1.0, 0.0);
     clamp_finite(&mut pr.music_sensitivity, 0.2, 3.0, 1.0);
     pr.music_smoothness_ms = pr.music_smoothness_ms.clamp(40, 400);
     clamp_finite(&mut pr.music_idle_floor, 0.0, 0.5, 0.08);

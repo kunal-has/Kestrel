@@ -613,6 +613,95 @@ struct ThinkPadInitFlags {
     thresholds: Option<ThinkPadChargeThresholds>,
 }
 
+/// Composite white backlight provider that tries the primary backend (EnergyDrv KBLC `0x83102144`)
+/// and seamlessly falls back to WMI (`LENOVO_GAMEZONE_DATA::SetKeyboardLight` / `LENOVO_LIGHTING_METHOD`)
+/// if the primary driver rejects a write at runtime.
+struct FallbackWhiteBacklightProvider {
+    providers: Vec<Arc<dyn KeyboardLightProvider>>,
+    preferred: std::sync::atomic::AtomicUsize,
+}
+
+impl FallbackWhiteBacklightProvider {
+    fn new(providers: Vec<Arc<dyn KeyboardLightProvider>>) -> Self {
+        Self {
+            providers,
+            preferred: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl KeyboardLightProvider for FallbackWhiteBacklightProvider {
+    fn tier(&self) -> KeyboardLightTier {
+        if self.providers.iter().any(|p| p.is_supported()) {
+            KeyboardLightTier::WhiteBacklight
+        } else {
+            KeyboardLightTier::Unavailable
+        }
+    }
+
+    fn controller_badge(&self) -> String {
+        let idx = self
+            .preferred
+            .load(Ordering::Relaxed)
+            .min(self.providers.len().saturating_sub(1));
+        self.providers
+            .get(idx)
+            .map(|p| p.controller_badge())
+            .unwrap_or_else(|| "No Backlight Controller".to_string())
+    }
+
+    fn is_supported(&self) -> bool {
+        self.providers.iter().any(|p| p.is_supported())
+    }
+
+    async fn get_state(&self) -> hw_core::HwResult<hw_core::LightingState> {
+        let start = self
+            .preferred
+            .load(Ordering::Relaxed)
+            .min(self.providers.len().saturating_sub(1));
+        let mut last_err = None;
+        for offset in 0..self.providers.len() {
+            let idx = (start + offset) % self.providers.len();
+            match self.providers[idx].get_state().await {
+                Ok(st) => {
+                    self.preferred.store(idx, Ordering::Relaxed);
+                    return Ok(st);
+                }
+                Err(e) => last_err = Some(e),
+            }
+        }
+        Err(last_err.unwrap_or(hw_core::HwError::Unsupported {
+            feature: "white keyboard backlight",
+        }))
+    }
+
+    async fn apply_state(&self, state: &hw_core::LightingState) -> hw_core::HwResult<()> {
+        self.set_white_level(state.white_level).await
+    }
+
+    async fn set_white_level(&self, level: WhiteBacklightLevel) -> hw_core::HwResult<()> {
+        let start = self
+            .preferred
+            .load(Ordering::Relaxed)
+            .min(self.providers.len().saturating_sub(1));
+        let mut last_err = None;
+        for offset in 0..self.providers.len() {
+            let idx = (start + offset) % self.providers.len();
+            match self.providers[idx].set_white_level(level).await {
+                Ok(()) => {
+                    self.preferred.store(idx, Ordering::Relaxed);
+                    return Ok(());
+                }
+                Err(e) => last_err = Some(e),
+            }
+        }
+        Err(last_err.unwrap_or(hw_core::HwError::Unsupported {
+            feature: "white keyboard backlight",
+        }))
+    }
+}
+
 async fn probe_all() -> (ProbedSystem, LightingStore, WhiteBacklightLevel, ThinkPadInitFlags) {
     let mut logs = Vec::new();
     let log = |logs: &mut Vec<ProbeLogEntry>, sub: &str, lvl: &str, msg: String| {
@@ -863,18 +952,30 @@ async fn probe_all() -> (ProbedSystem, LightingStore, WhiteBacklightLevel, Think
     };
     let telemetry: Arc<dyn TelemetrySource> = Arc::new(WmiTelemetrySource::new(telemetry_caps));
 
-    // Lighting tier detection (HID Spectrum -> 4-Zone HID -> LampArray -> WMI/EnergyDrv White -> None)
-    let white_fallback: Option<Arc<dyn KeyboardLightProvider>> =
-        if energydrv_status.white_backlight_supported {
-            Some(Arc::new(EnergyDrvBacklightProvider::new(true)))
-        } else if wmi_probe.supports_keyboard_light || wmi_probe.has_lighting_method {
-            Some(Arc::new(WmiWhiteBacklightProvider::new(
-                wmi_probe.supports_keyboard_light,
-                wmi_probe.has_lighting_method,
-            )))
-        } else {
-            None
-        };
+    // Lighting tier detection (HID Spectrum -> 4-Zone HID -> LampArray -> EnergyDrv KBLC / WMI White -> None)
+    let mut white_providers: Vec<Arc<dyn KeyboardLightProvider>> = Vec::new();
+    if energydrv_status.white_backlight_supported {
+        white_providers.push(Arc::new(EnergyDrvBacklightProvider::new(true)));
+    }
+    if wmi_probe.supports_keyboard_light || wmi_probe.has_lighting_method {
+        white_providers.push(Arc::new(WmiWhiteBacklightProvider::new(
+            wmi_probe.supports_keyboard_light,
+            wmi_probe.has_lighting_method,
+        )));
+    }
+    let white_fallback: Option<Arc<dyn KeyboardLightProvider>> = match white_providers.len() {
+        0 => None,
+        1 => white_providers.pop(),
+        _ => Some(Arc::new(FallbackWhiteBacklightProvider::new(white_providers))),
+    };
+    if let Some(ref wf) = white_fallback {
+        log(
+            &mut logs,
+            "lighting",
+            "ok",
+            format!("Bound white backlight fallback: {}", wf.controller_badge()),
+        );
+    }
 
     let kb_controller = UniversalKeyboardLightController::new(&hid_controllers, white_fallback.clone());
     let bound_hid = kb_controller.active_hid();
@@ -1003,7 +1104,7 @@ fn run_backend_thread(
 ) {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
-        .max_blocking_threads(2)
+        .max_blocking_threads(8)
         .thread_stack_size(512 * 1024)
         .enable_all()
         .build()
@@ -1348,27 +1449,36 @@ fn run_backend_thread(
         }
     });
 
-    // Forward single-lit white FX live frames (audio bars, beat LED, current step) to UI.
+    // Forward single-lit white FX live frames (audio bars, beat LED, device list, errors, current step) to UI.
     if let Some(ref wf) = white_fx_handle {
         let wf_poll = wf.clone();
         let tx_wf = evt_tx.clone();
         let ctx_wf = ctx.clone();
         let vis_wf = Arc::clone(&ui_visible);
         let mut last_sent_lvl = WhiteBacklightLevel::Off;
-        let mut last_sent_beat = 0.0f32;
+        let mut last_sent_beat = -1.0f32;
+        let mut last_sent_dev = String::new();
+        let mut last_sent_dev_count = usize::MAX;
+        let mut last_sent_err: Option<String> = None;
         rt_handle.spawn(async move {
             loop {
-                tokio::time::sleep(Duration::from_millis(80)).await;
+                tokio::time::sleep(Duration::from_millis(65)).await;
                 if !vis_wf.load(Ordering::Relaxed) {
                     continue;
                 }
                 let f = wf_poll.latest_frame();
-                if f.active_level != last_sent_lvl
+                let changed = f.active_level != last_sent_lvl
                     || (f.audio_beat - last_sent_beat).abs() > 0.03
                     || f.audio_bands.iter().any(|&b| b > 0.02)
-                {
+                    || f.audio_device_name != last_sent_dev
+                    || f.audio_devices.len() != last_sent_dev_count
+                    || f.last_error != last_sent_err;
+                if changed {
                     last_sent_lvl = f.active_level;
                     last_sent_beat = f.audio_beat;
+                    last_sent_dev = f.audio_device_name.clone();
+                    last_sent_dev_count = f.audio_devices.len();
+                    last_sent_err = f.last_error.clone();
                     let _ = tx_wf.send(BackendEvent::WhiteFxFrameUpdated(f));
                     ctx_wf.request_repaint();
                 }

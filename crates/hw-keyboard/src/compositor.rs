@@ -355,6 +355,12 @@ impl LightingCompositor {
                     smoothness_ms: params.screen_smoothness_ms,
                     ignore_black_bars: params.screen_ignore_black_bars,
                     area: params.screen_capture_area,
+                    black_threshold: params.screen_black_threshold,
+                    gamma: params.screen_gamma,
+                    red_gain: params.screen_red_gain,
+                    green_gain: params.screen_green_gain,
+                    blue_gain: params.screen_blue_gain,
+                    temperature: params.screen_temperature,
                 },
             )
         } else {
@@ -506,8 +512,9 @@ impl LightingCompositor {
             self.settings.perceptual_gamma
         };
         let cal = self.settings.calibration;
+        // Tighter Gaussian sigma for ScreenSync keeps black zones from bleeding neighbor light.
         let sigma = if self.active_profile.effect == EffectKind::ScreenSync {
-            3.2
+            1.15
         } else {
             1.8
         };
